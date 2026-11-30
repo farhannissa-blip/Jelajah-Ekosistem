@@ -1175,27 +1175,44 @@ export function createMountainGoatModel(parentGroup: THREE.Group): MountainGoatR
   };
 }
 
+export interface MountainGoatPoseHint {
+  walkWeight?: number;
+  runWeight?: number;
+  grazeWeight?: number;
+  collapsedWeight?: number;
+  headYaw?: number;
+}
+
 /**
  * Natural mountain goat locomotion:
- * - Authentic 4-beat quadruped walk / agile alpine trot with knee & hock flexion
- * - Subtle body pitch/bob, breathing ribcage, gentle head scan/graze bob, ear twitches, and upturned tail wag.
+ * - Authentic 4-beat quadruped walk / agile alpine trot & gallop with knee & hock flexion
+ * - Realistic grazing head-dip, alert scanning, ear twitches, tail wag, and collapsed pose.
  */
 export function animateMountainGoatRig(
   rig: MountainGoatRig,
   t: number,
   speedMult = 1,
   walkWeight = 1,
+  poseHint?: MountainGoatPoseHint,
 ): void {
-  const w = THREE.MathUtils.clamp(walkWeight, 0, 1);
-  const clampedSpeed = THREE.MathUtils.clamp(speedMult, 0.25, 2.2);
-  const stridePhase = t * 4.4 * clampedSpeed;
-  const isTrot = clampedSpeed > 1.28;
+  const runW = THREE.MathUtils.clamp(poseHint?.runWeight ?? 0, 0, 1);
+  const grazeW = THREE.MathUtils.clamp(poseHint?.grazeWeight ?? 0, 0, 1);
+  const collapsedW = THREE.MathUtils.clamp(poseHint?.collapsedWeight ?? 0, 0, 1);
+  const w = THREE.MathUtils.clamp(
+    poseHint ? Math.max(poseHint.walkWeight ?? 0, runW) : walkWeight,
+    0,
+    1,
+  ) * (1 - collapsedW);
 
-  // 4-beat natural walk phases (FL, FR, BL, BR) vs diagonal trot when fleeing/surging
-  const phases = isTrot
-    ? [0, Math.PI, Math.PI, 0]
+  const clampedSpeed = THREE.MathUtils.clamp(speedMult, 0.25, 2.4);
+  const isGallop = runW > 0.45 || clampedSpeed > 1.28;
+  const stridePhase = t * (isGallop ? 6.4 : 4.4) * clampedSpeed;
+
+  // 4-beat natural walk phases (FL, FR, BL, BR) vs agile alpine bounding gallop
+  const phases = isGallop
+    ? [0, 0.45, Math.PI, Math.PI + 0.45]
     : [0, Math.PI, Math.PI * 1.48, Math.PI * 0.48];
-  const amp = (isTrot ? 0.42 : 0.30) * w;
+  const amp = (isGallop ? 0.56 : 0.31) * w;
 
   for (let i = 0; i < rig.legs.length; i++) {
     const leg = rig.legs[i];
@@ -1203,30 +1220,38 @@ export function animateMountainGoatRig(
     const swing = Math.sin(ph);
     const lift = Math.max(0, Math.cos(ph));
 
-    // Upper limb swing
-    leg.upper.rotation.z = swing * amp;
+    const collapseFold = collapsedW * (leg.isFront ? -0.45 : 0.35);
+    const grazeStance = grazeW * (leg.isFront ? (leg.side > 0 ? -0.14 : 0.1) : 0);
+    leg.upper.rotation.z = swing * amp + collapseFold + grazeStance;
 
-    // Articulated knee / hock bend during swing phase
     if (leg.isFront) {
-      // Front carpal knee bends backward (+Z negative in +X forward space -> negative Z bends lower leg back)
-      leg.lower.rotation.z = -lift * (isTrot ? 0.52 : 0.36) * w;
+      leg.lower.rotation.z = -lift * (isGallop ? 0.64 : 0.36) * w - collapsedW * 0.72;
     } else {
-      // Hind hock flexes forward during recovery stride
-      leg.lower.rotation.z = lift * (isTrot ? 0.38 : 0.26) * w - Math.max(0, -swing) * 0.12 * w;
+      leg.lower.rotation.z =
+        lift * (isGallop ? 0.46 : 0.26) * w - Math.max(0, -swing) * 0.12 * w + collapsedW * 0.42;
     }
   }
 
-  // Subtle vertical gait bob, body pitch, and gentle ribcage breathing
-  const bob = Math.abs(Math.sin(stridePhase)) * (isTrot ? 0.042 : 0.022) * w;
-  const breath = Math.sin(t * 2.3) * 0.012;
-  rig.bodyGroup.position.y = bob;
-  rig.bodyGroup.rotation.z = Math.sin(stridePhase * 2) * 0.018 * w;
+  // Subtle vertical gait bob, body pitch, grazing dip, and collapsed roll onto side
+  const bob = Math.abs(Math.sin(stridePhase)) * (isGallop ? 0.085 : 0.022) * w;
+  const breath = Math.sin(t * 2.3) * 0.012 * (1 - collapsedW * 0.6);
+  rig.bodyGroup.position.y = bob - collapsedW * 0.42;
+  rig.bodyGroup.rotation.z = Math.sin(stridePhase * 2) * (isGallop ? 0.075 : 0.018) * w - grazeW * 0.06;
+  rig.bodyGroup.rotation.x = collapsedW * 1.32;
   rig.bodyGroup.scale.set(1, 1 + breath * 0.5, 1 + breath);
 
-  // Natural head carriage & gentle nodding/scanning
-  rig.neckPivot.rotation.z = Math.sin(stridePhase * 2 - 0.4) * 0.045 * w + Math.sin(t * 0.85) * 0.035;
-  rig.headPivot.rotation.z = -0.34 + Math.sin(stridePhase * 2 + 0.3) * 0.04 * w;
-  rig.headPivot.rotation.y = Math.sin(t * 1.15) * 0.16;
+  // Natural head carriage, deep moss-grazing bend & nibbling, or alert scanning
+  const nibble = grazeW * Math.sin(t * 5.8) * 0.075;
+  rig.neckPivot.rotation.z =
+    Math.sin(stridePhase * 2 - 0.4) * 0.045 * w +
+    Math.sin(t * 0.85) * 0.035 * (1 - grazeW) -
+    grazeW * 0.92 +
+    nibble -
+    collapsedW * 0.35;
+  rig.headPivot.rotation.z =
+    -0.34 + Math.sin(stridePhase * 2 + 0.3) * 0.04 * w + grazeW * 0.22 + nibble * 0.8;
+  rig.headPivot.rotation.y =
+    (poseHint?.headYaw ?? Math.sin(t * 1.15) * 0.16) * (1 - runW * 0.7 - collapsedW * 0.9);
 
   // Periodic alert goat ear flicks
   const earTwitch = Math.pow(Math.max(0, Math.sin(t * 1.9 + 0.7)), 14) * 0.24;
@@ -1234,6 +1259,6 @@ export function animateMountainGoatRig(
   rig.earRight.rotation.z = 0.05 - earTwitch * 0.6 - Math.sin(t * 2.4) * 0.03;
 
   // Lively short upturned goat tail wag
-  rig.tailPivot.rotation.y = Math.sin(t * 4.2 * Math.max(0.7, clampedSpeed)) * 0.22;
+  rig.tailPivot.rotation.y = Math.sin(t * 4.2 * Math.max(0.7, clampedSpeed)) * 0.22 * (1 - collapsedW);
   rig.tailPivot.rotation.z = Math.sin(stridePhase * 2) * 0.08 * w;
 }

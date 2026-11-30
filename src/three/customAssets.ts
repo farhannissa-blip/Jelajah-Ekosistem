@@ -30,10 +30,10 @@ export const STATIC_CODE_GLB_PATHS: Partial<Record<ModelSlotId, string>> = {
   tikus: '/models/tikus_sawah.glb',
   // elang: '/models/elang.glb',
   katak: '/models/katak.glb',
-  // ikan_kecil: '/models/ikan_kecil.glb',
-  // penyu: '/models/penyu.glb',
+  ikan_kecil: '/models/ikan_kecil1.glb',
+  penyu: '/models/penyu.glb',
   hiu: '/models/hiu.glb',
-  // kepiting: '/models/kepiting.glb',
+  kepiting: '/models/kepiting.glb',
   // kambing: '/models/kambing.glb',
   // rubah: '/models/rubah.glb',
   unta: '/models/unta.glb',
@@ -46,6 +46,10 @@ export const STATIC_CODE_GLB_PATHS: Partial<Record<ModelSlotId, string>> = {
   // flora_gurun: '/models/kaktus.glb',
   // flora_laut_karang: '/models/terumbu_karang.glb',
   // flora_laut_alga: '/models/rumput_laut.glb',
+};
+
+export const STATIC_CODE_GLB_VARIANTS: Partial<Record<ModelSlotId, string[]>> = {
+  ikan_kecil: ['/models/ikan_kecil1.glb', '/models/ikan_kecil2.glb', '/models/ikan_kecil3.glb'],
 };
 
 export const STATIC_CODE_TEXTURE_PATHS: Partial<Record<GroundTextureSlotId, string>> = {
@@ -2411,9 +2415,86 @@ function autoRigStaticSharkIfNeeded(
     ]);
   };
 
+  // Predatory lunge & snap-bite clip for shark hunting small fish
+  const buildSharkBiteClip = (): THREE.AnimationClip => {
+    const duration = 0.72;
+    const steps = 18;
+    const times: number[] = [];
+    const rootPos: number[] = [];
+    const rootQ: number[] = [];
+    const headQ: number[] = [];
+    const pecLQ: number[] = [];
+    const pecRQ: number[] = [];
+    const midQ: number[] = [];
+    const rearQ: number[] = [];
+    const pedQ: number[] = [];
+    const tailQ: number[] = [];
+
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const rad = u * Math.PI * 2;
+      const lunge = Math.sin(u * Math.PI);
+      const snap = Math.sin(u * Math.PI * 2);
+      times.push(u * duration);
+
+      rootPos.push(
+        midX + Math.sin(rad * 2) * (spanX * 0.024),
+        bodyY + lunge * (spanY * 0.018),
+        zRoot + lunge * (spanZ * 0.048),
+      );
+
+      tmpEuler.set(-lunge * 0.09, Math.sin(rad * 2) * 0.06, Math.cos(rad) * 0.08, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      rootQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      // Sharp biting strike shake & snout pitch upward to expose jaws
+      tmpEuler.set(-lunge * 0.16, snap * 0.22, snap * 0.1, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      headQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      const pecFlare = 0.16 * lunge;
+      tmpEuler.set(pecFlare * 0.6, 0, pecFlare, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      pecLQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(-pecFlare * 0.6, 0, -pecFlare, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      pecRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, Math.sin(rad * 2 - 0.6) * 0.12, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      midQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, Math.sin(rad * 2 - 1.3) * 0.2, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      rearQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, Math.sin(rad * 2 - 2.0) * 0.28, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      pedQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, Math.sin(rad * 2 - 2.7) * 0.36, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      tailQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+    }
+
+    return new THREE.AnimationClip('SharkBite', duration, [
+      new THREE.VectorKeyframeTrack('Shark_Root.position', times, rootPos),
+      new THREE.QuaternionKeyframeTrack('Shark_Root.quaternion', times, rootQ),
+      new THREE.QuaternionKeyframeTrack('Shark_Head.quaternion', times, headQ),
+      new THREE.QuaternionKeyframeTrack('Shark_PecL.quaternion', times, pecLQ),
+      new THREE.QuaternionKeyframeTrack('Shark_PecR.quaternion', times, pecRQ),
+      new THREE.QuaternionKeyframeTrack('Shark_Mid.quaternion', times, midQ),
+      new THREE.QuaternionKeyframeTrack('Shark_Rear.quaternion', times, rearQ),
+      new THREE.QuaternionKeyframeTrack('Shark_Peduncle.quaternion', times, pedQ),
+      new THREE.QuaternionKeyframeTrack('Shark_Tail.quaternion', times, tailQ),
+    ]);
+  };
+
   const swimClip = buildSharkClip('SharkSwim', 1.85, 28, 1.0);
   const huntClip = buildSharkClip('SharkHunt', 1.06, 24, 1.32);
-  return [swimClip, huntClip];
+  const biteClip = buildSharkBiteClip();
+  return [swimClip, huntClip, biteClip];
 }
 
 /**
@@ -2729,7 +2810,62 @@ function autoRigStaticCamelIfNeeded(
     ...legLoNames.map((n) => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, idleTimes, idleLegZeroQ)),
   ]);
 
-  return [walkClip, idleClip];
+  // --- CLIP 3: CamelEatCactus (2.6s reaching forward to nibble & chew desert cactus pads!) ---
+  const eatDur = 2.6;
+  const eatSteps = 32;
+  const eatTimes: number[] = [];
+  const eatRootPos: number[] = [];
+  const eatRootQ: number[] = [];
+  const eatNeckQ: number[] = [];
+  const eatHeadQ: number[] = [];
+  const eatLegZeroQ: number[] = [];
+
+  for (let s = 0; s <= eatSteps; s++) {
+    const u = s / eatSteps;
+    const rad = u * Math.PI * 2;
+    eatTimes.push(u * eatDur);
+
+    const reachPulse = 0.5 + 0.5 * Math.sin(rad);
+    const chewPhase = rad * 4;
+    // Slight forward lean while keeping all 4 feet steadily planted on desert sand
+    eatRootPos.push(
+      rootPos0.x,
+      rootPos0.y - spanY * 0.012 * reachPulse,
+      rootPos0.z + spanZ * 0.018 * reachPulse,
+    );
+
+    tmpEuler.set(0.055 * reachPulse, 0, Math.sin(rad * 2) * 0.012, 'YXZ');
+    tmpQuat.setFromEuler(tmpEuler);
+    eatRootQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+    // Neck lowers & stretches forward toward cactus pad, gently bobbing as camel bites off a chunk
+    const neckPitch = 0.24 + Math.sin(rad) * 0.14 + Math.sin(rad * 2) * 0.05;
+    const neckYaw = Math.sin(rad * 2) * 0.09;
+    tmpEuler.set(neckPitch, neckYaw, 0, 'YXZ');
+    tmpQuat.setFromEuler(tmpEuler);
+    eatNeckQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+    // Thick-lipped camel chewing: rhythmic lateral ruminant jaw grind + crunching nibble nod
+    const headNibblePitch = -0.1 + Math.sin(chewPhase) * 0.11;
+    const headChewYaw = Math.cos(chewPhase) * 0.14;
+    const headTiltRoll = Math.sin(chewPhase * 0.5) * 0.09;
+    tmpEuler.set(headNibblePitch, headChewYaw, headTiltRoll, 'YXZ');
+    tmpQuat.setFromEuler(tmpEuler);
+    eatHeadQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+    eatLegZeroQ.push(0, 0, 0, 1);
+  }
+
+  const eatClip = new THREE.AnimationClip('CamelEatCactus', eatDur, [
+    new THREE.VectorKeyframeTrack('Camel_Root.position', eatTimes, eatRootPos),
+    new THREE.QuaternionKeyframeTrack('Camel_Root.quaternion', eatTimes, eatRootQ),
+    new THREE.QuaternionKeyframeTrack('Camel_Neck.quaternion', eatTimes, eatNeckQ),
+    new THREE.QuaternionKeyframeTrack('Camel_Head.quaternion', eatTimes, eatHeadQ),
+    ...legUpNames.map((n) => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, eatTimes, eatLegZeroQ)),
+    ...legLoNames.map((n) => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, eatTimes, eatLegZeroQ)),
+  ]);
+
+  return [walkClip, idleClip, eatClip];
 }
 
 /**
@@ -2845,6 +2981,987 @@ function autoPrepareScorpionClipsIfNeeded(
 }
 
 /**
+ * Auto-rigs a static Y-up +Z-forward stingray GLB (ikan_kecil3.glb) into an articulated
+ * 9-bone rajiform undulating wing-flight SkinnedMesh with traveling front-to-rear pectoral wave.
+ */
+function autoRigStaticStingrayIfNeeded(
+  rawScene: THREE.Group,
+  animations: THREE.AnimationClip[],
+): THREE.AnimationClip[] {
+  if (animations.length > 0) return animations;
+
+  let targetMesh: THREE.Mesh | null = null;
+  rawScene.traverse((obj) => {
+    if (!targetMesh && (obj as THREE.Mesh).isMesh && !(obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      targetMesh = obj as THREE.Mesh;
+    }
+  });
+  if (!targetMesh) return animations;
+
+  const mesh = targetMesh as THREE.Mesh;
+  const parent = mesh.parent;
+  if (!parent) return animations;
+
+  const geom = mesh.geometry.clone();
+  const posAttr = geom.getAttribute('position');
+  if (!posAttr) return animations;
+
+  geom.computeBoundingBox();
+  const bb = geom.boundingBox;
+  if (!bb) return animations;
+
+  const minX = bb.min.x;
+  const maxX = bb.max.x;
+  const minY = bb.min.y;
+  const maxY = bb.max.y;
+  const minZ = bb.min.z;
+  const maxZ = bb.max.z;
+  const spanX = Math.max(maxX - minX, 0.001);
+  const spanY = Math.max(maxY - minY, 0.001);
+  const spanZ = Math.max(maxZ - minZ, 0.001);
+  const midX = (minX + maxX) * 0.5;
+  const midY = minY + spanY * 0.45;
+  const halfX = spanX * 0.5;
+
+  // Bone indices:
+  // 0: Ray_Root
+  // 1: Ray_WL_Front, 2: Ray_WL_Mid, 3: Ray_WL_Rear  (+X wing, 3 longitudinal wave zones!)
+  // 4: Ray_WR_Front, 5: Ray_WR_Mid, 6: Ray_WR_Rear  (-X wing, 3 longitudinal wave zones!)
+  // 7: Ray_Tail1, 8: Ray_Tail2 (-Z whip tail)
+  const rootPos0 = new THREE.Vector3(midX, midY, minZ + spanZ * 0.56);
+  const wlFPos0 = new THREE.Vector3(midX + halfX * 0.28, midY, minZ + spanZ * 0.78);
+  const wlMPos0 = new THREE.Vector3(midX + halfX * 0.30, midY, minZ + spanZ * 0.58);
+  const wlRPos0 = new THREE.Vector3(midX + halfX * 0.24, midY, minZ + spanZ * 0.38);
+  const wrFPos0 = new THREE.Vector3(midX - halfX * 0.28, midY, minZ + spanZ * 0.78);
+  const wrMPos0 = new THREE.Vector3(midX - halfX * 0.30, midY, minZ + spanZ * 0.58);
+  const wrRPos0 = new THREE.Vector3(midX - halfX * 0.24, midY, minZ + spanZ * 0.38);
+  const tail1Pos0 = new THREE.Vector3(midX, midY, minZ + spanZ * 0.32);
+  const tail2Pos0 = new THREE.Vector3(midX, midY, minZ + spanZ * 0.14);
+
+  const vertCount = posAttr.count;
+  const skinIndices = new Uint16Array(vertCount * 4);
+  const skinWeights = new Float32Array(vertCount * 4);
+
+  for (let i = 0; i < vertCount; i++) {
+    const vx = posAttr.getX(i);
+    const vz = posAttr.getZ(i);
+    const uz = (vz - minZ) / spanZ; // 0 = whip tail tip, 1 = snout
+    const absLat = Math.abs(vx - midX) / halfX; // 0 = spine, 1 = wingtip
+    const isLeft = vx >= midX;
+
+    let i0 = 0;
+    let w0 = 1;
+    let i1 = 0;
+    let w1 = 0;
+    let i2 = 0;
+    let w2 = 0;
+
+    if (uz < 0.36 && absLat < 0.22) {
+      // Long whip tail behind body disc
+      const tailMask = smoothstep(0.36, 0.26, uz);
+      const t2Frac = smoothstep(0.24, 0.08, uz);
+      w0 = 1 - tailMask;
+      i1 = 7;
+      w1 = tailMask * (1 - t2Frac);
+      i2 = 8;
+      w2 = tailMask * t2Frac;
+    } else if (absLat > 0.16 && uz > 0.25) {
+      // Smooth lateral ramp so center body stays rock-solid while outer wingtips sweep gracefully
+      const wingMask = smoothstep(0.16, 0.58, absLat) * smoothstep(0.25, 0.36, uz);
+      const bFront = isLeft ? 1 : 4;
+      const bMid = isLeft ? 2 : 5;
+      const bRear = isLeft ? 3 : 6;
+      // Overlapping Gaussian-like longitudinal bands for seamless traveling wave
+      const wf = Math.exp(-Math.pow((uz - 0.80) / 0.18, 2));
+      const wm = Math.exp(-Math.pow((uz - 0.58) / 0.18, 2));
+      const wr = Math.exp(-Math.pow((uz - 0.38) / 0.18, 2));
+      const wTot = Math.max(1e-4, wf + wm + wr);
+      const nf = wf / wTot;
+      const nm = wm / wTot;
+      const nr = wr / wTot;
+
+      w0 = 1 - wingMask;
+      // Pick top 2 wing wave bands + root
+      if (nf >= nr) {
+        i1 = bFront;
+        w1 = wingMask * (nf + nr * 0.25);
+        i2 = bMid;
+        w2 = wingMask * (nm + nr * 0.75);
+      } else {
+        i1 = bMid;
+        w1 = wingMask * (nm + nf * 0.75);
+        i2 = bRear;
+        w2 = wingMask * (nr + nf * 0.25);
+      }
+    }
+
+    const sum = Math.max(1e-5, w0 + w1 + w2);
+    const base = i * 4;
+    skinIndices[base] = i0;
+    skinWeights[base] = w0 / sum;
+    skinIndices[base + 1] = i1;
+    skinWeights[base + 1] = w1 / sum;
+    skinIndices[base + 2] = i2;
+    skinWeights[base + 2] = w2 / sum;
+    skinIndices[base + 3] = 0;
+    skinWeights[base + 3] = 0;
+  }
+
+  geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+
+  const skinnedMesh = new THREE.SkinnedMesh(geom, mesh.material);
+  skinnedMesh.name = mesh.name || 'AutoRiggedStingray';
+  skinnedMesh.position.copy(mesh.position);
+  skinnedMesh.quaternion.copy(mesh.quaternion);
+  skinnedMesh.scale.copy(mesh.scale);
+  skinnedMesh.castShadow = true;
+  skinnedMesh.receiveShadow = true;
+  skinnedMesh.frustumCulled = false;
+
+  const mkBone = (name: string, wp: THREE.Vector3, pp: THREE.Vector3 | null) => {
+    const b = new THREE.Bone();
+    b.name = name;
+    if (pp) b.position.copy(wp).sub(pp);
+    else b.position.copy(wp);
+    return b;
+  };
+
+  const rootBone = mkBone('Ray_Root', rootPos0, null);
+  const wlF = mkBone('Ray_WL_Front', wlFPos0, rootPos0);
+  const wlM = mkBone('Ray_WL_Mid', wlMPos0, rootPos0);
+  const wlR = mkBone('Ray_WL_Rear', wlRPos0, rootPos0);
+  const wrF = mkBone('Ray_WR_Front', wrFPos0, rootPos0);
+  const wrM = mkBone('Ray_WR_Mid', wrMPos0, rootPos0);
+  const wrR = mkBone('Ray_WR_Rear', wrRPos0, rootPos0);
+  const tail1 = mkBone('Ray_Tail1', tail1Pos0, rootPos0);
+  const tail2 = mkBone('Ray_Tail2', tail2Pos0, tail1Pos0);
+
+  tail1.add(tail2);
+  rootBone.add(wlF, wlM, wlR, wrF, wrM, wrR, tail1);
+  skinnedMesh.add(rootBone);
+
+  parent.remove(mesh);
+  parent.add(skinnedMesh);
+
+  rawScene.updateMatrixWorld(true);
+  skinnedMesh.bind(new THREE.Skeleton([rootBone, wlF, wlM, wlR, wrF, wrM, wrR, tail1, tail2]));
+
+  const tmpQuat = new THREE.Quaternion();
+  const tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  const buildRayClip = (name: string, duration: number, steps: number, amp: number, hoverBob = 1): THREE.AnimationClip => {
+    const times: number[] = [];
+    const rootPos: number[] = [];
+    const rootQ: number[] = [];
+    const wlFQ: number[] = [];
+    const wlMQ: number[] = [];
+    const wlRQ: number[] = [];
+    const wrFQ: number[] = [];
+    const wrMQ: number[] = [];
+    const wrRQ: number[] = [];
+    const t1Q: number[] = [];
+    const t2Q: number[] = [];
+
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const rad = u * Math.PI * 2;
+      times.push(u * duration);
+
+      // Gentle rhythmic lift from wing downstroke
+      const heaveY = Math.sin(rad - 0.6) * (spanY * 0.09 * amp * hoverBob);
+      rootPos.push(rootPos0.x, rootPos0.y + heaveY, rootPos0.z);
+
+      tmpEuler.set(Math.cos(rad) * 0.045 * amp, 0, Math.sin(rad * 0.5) * 0.015, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      rootQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      // Traveling sinusoidal wing wave from front to rear (authentic rajiform underwater flight!)
+      const wF = Math.sin(rad) * 0.30 * amp;
+      const wM = Math.sin(rad - 1.15) * 0.36 * amp;
+      const wR = Math.sin(rad - 2.30) * 0.28 * amp;
+
+      tmpEuler.set(0, 0, wF, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      wlFQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, 0, wM, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      wlMQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, 0, wR, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      wlRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      // Symmetrical opposite roll on -X right wing
+      tmpEuler.set(0, 0, -wF, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      wrFQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, 0, -wM, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      wrMQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, 0, -wR, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      wrRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      // Trailing whip tail sways gently behind the body
+      tmpEuler.set(Math.sin(rad - 1.5) * 0.06, Math.sin(rad - 0.8) * 0.14 * amp, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      t1Q.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(Math.sin(rad - 2.4) * 0.08, Math.sin(rad - 1.8) * 0.22 * amp, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      t2Q.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+    }
+
+    return new THREE.AnimationClip(name, duration, [
+      new THREE.VectorKeyframeTrack('Ray_Root.position', times, rootPos),
+      new THREE.QuaternionKeyframeTrack('Ray_Root.quaternion', times, rootQ),
+      new THREE.QuaternionKeyframeTrack('Ray_WL_Front.quaternion', times, wlFQ),
+      new THREE.QuaternionKeyframeTrack('Ray_WL_Mid.quaternion', times, wlMQ),
+      new THREE.QuaternionKeyframeTrack('Ray_WL_Rear.quaternion', times, wlRQ),
+      new THREE.QuaternionKeyframeTrack('Ray_WR_Front.quaternion', times, wrFQ),
+      new THREE.QuaternionKeyframeTrack('Ray_WR_Mid.quaternion', times, wrMQ),
+      new THREE.QuaternionKeyframeTrack('Ray_WR_Rear.quaternion', times, wrRQ),
+      new THREE.QuaternionKeyframeTrack('Ray_Tail1.quaternion', times, t1Q),
+      new THREE.QuaternionKeyframeTrack('Ray_Tail2.quaternion', times, t2Q),
+    ]);
+  };
+
+  return [
+    buildRayClip('RaySwim', 1.65, 24, 1.0, 1.0),
+    buildRayClip('RayDart', 0.85, 20, 1.32, 1.15),
+    buildRayClip('RayEat', 1.35, 20, 0.72, 0.5),
+  ];
+}
+
+/**
+ * Auto-rigs static Y-up +Z-forward reef fish GLBs (ikan_kecil1.glb angelfish, ikan_kecil2.glb clownfish;
+ * automatically routes flat wide stingray ikan_kecil3.glb to autoRigStaticStingrayIfNeeded).
+ */
+function autoRigStaticFishIfNeeded(
+  rawScene: THREE.Group,
+  animations: THREE.AnimationClip[],
+): THREE.AnimationClip[] {
+  if (animations.length > 0) return animations;
+
+  let targetMesh: THREE.Mesh | null = null;
+  rawScene.traverse((obj) => {
+    if (!targetMesh && (obj as THREE.Mesh).isMesh && !(obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      targetMesh = obj as THREE.Mesh;
+    }
+  });
+  if (!targetMesh) return animations;
+
+  const mesh = targetMesh as THREE.Mesh;
+  const parent = mesh.parent;
+  if (!parent) return animations;
+
+  mesh.geometry.computeBoundingBox();
+  const bbCheck = mesh.geometry.boundingBox;
+  if (!bbCheck) return animations;
+  const checkSpanX = bbCheck.max.x - bbCheck.min.x;
+  const checkSpanY = bbCheck.max.y - bbCheck.min.y;
+  // Detect flat wide stingray (ikan_kecil3.glb: spanX=13.08 vs spanY=2.47)
+  if (checkSpanX > checkSpanY * 2.2) {
+    return autoRigStaticStingrayIfNeeded(rawScene, animations);
+  }
+
+  const geom = mesh.geometry.clone();
+  const posAttr = geom.getAttribute('position');
+  if (!posAttr) return animations;
+
+  geom.computeBoundingBox();
+  const bb = geom.boundingBox;
+  if (!bb) return animations;
+
+  const minX = bb.min.x;
+  const maxX = bb.max.x;
+  const minY = bb.min.y;
+  const maxY = bb.max.y;
+  const minZ = bb.min.z;
+  const maxZ = bb.max.z;
+  const spanX = Math.max(maxX - minX, 0.001);
+  const spanY = Math.max(maxY - minY, 0.001);
+  const spanZ = Math.max(maxZ - minZ, 0.001);
+  const midX = (minX + maxX) * 0.5;
+  const midY = minY + spanY * 0.5;
+
+  // 7-bone carangiform reef fish:
+  // 0: Fish_Root, 1: Fish_Head, 2: Fish_PecL, 3: Fish_PecR, 4: Fish_Mid, 5: Fish_Rear, 6: Fish_Tail
+  const zHead = minZ + spanZ * 0.78;
+  const zRoot = minZ + spanZ * 0.58;
+  const zMid = minZ + spanZ * 0.44;
+  const zRear = minZ + spanZ * 0.27;
+  const zTail = minZ + spanZ * 0.14;
+
+  const vertCount = posAttr.count;
+  const skinIndices = new Uint16Array(vertCount * 4);
+  const skinWeights = new Float32Array(vertCount * 4);
+
+  for (let i = 0; i < vertCount; i++) {
+    const vx = posAttr.getX(i);
+    const vy = posAttr.getY(i);
+    const vz = posAttr.getZ(i);
+    const uz = (vz - minZ) / spanZ; // 0 = caudal fin tip, 1 = snout
+    const uy = (vy - minY) / spanY;
+    const latFrac = Math.abs(vx - midX) / Math.max(0.001, spanX * 0.5);
+
+    // Detect pectoral fins extending laterally near mid-front body
+    const pecMask =
+      smoothstep(0.42, 0.72, latFrac) *
+      smoothstep(0.38, 0.52, uz) *
+      (1 - smoothstep(0.76, 0.88, uz)) *
+      smoothstep(0.18, 0.34, uy) *
+      (1 - smoothstep(0.68, 0.82, uy));
+
+    let i0 = 0;
+    let w0 = 1;
+    let i1 = 0;
+    let w1 = 0;
+
+    if (pecMask > 0.08) {
+      i0 = 0;
+      w0 = 1 - pecMask;
+      i1 = vx >= midX ? 2 : 3;
+      w1 = pecMask;
+    } else if (uz >= 0.70) {
+      const f = smoothstep(0.70, 0.86, uz);
+      i0 = 0;
+      w0 = 1 - f;
+      i1 = 1;
+      w1 = f;
+    } else if (uz >= 0.44) {
+      const f = smoothstep(0.62, 0.44, uz);
+      i0 = 0;
+      w0 = 1 - f;
+      i1 = 4;
+      w1 = f;
+    } else if (uz >= 0.27) {
+      const f = smoothstep(0.44, 0.27, uz);
+      i0 = 4;
+      w0 = 1 - f;
+      i1 = 5;
+      w1 = f;
+    } else {
+      const f = smoothstep(0.27, 0.12, uz);
+      i0 = 5;
+      w0 = 1 - f;
+      i1 = 6;
+      w1 = f;
+    }
+
+    const sum = Math.max(1e-5, w0 + w1);
+    const base = i * 4;
+    skinIndices[base] = i0;
+    skinWeights[base] = w0 / sum;
+    skinIndices[base + 1] = i1;
+    skinWeights[base + 1] = w1 / sum;
+    skinIndices[base + 2] = 0;
+    skinWeights[base + 2] = 0;
+    skinIndices[base + 3] = 0;
+    skinWeights[base + 3] = 0;
+  }
+
+  geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+
+  const skinnedMesh = new THREE.SkinnedMesh(geom, mesh.material);
+  skinnedMesh.name = mesh.name || 'AutoRiggedFish';
+  skinnedMesh.position.copy(mesh.position);
+  skinnedMesh.quaternion.copy(mesh.quaternion);
+  skinnedMesh.scale.copy(mesh.scale);
+  skinnedMesh.castShadow = true;
+  skinnedMesh.receiveShadow = true;
+  skinnedMesh.frustumCulled = false;
+
+  const rootBone = new THREE.Bone();
+  rootBone.name = 'Fish_Root';
+  rootBone.position.set(midX, midY, zRoot);
+
+  const headBone = new THREE.Bone();
+  headBone.name = 'Fish_Head';
+  headBone.position.set(0, 0, zHead - zRoot);
+
+  const pecLBone = new THREE.Bone();
+  pecLBone.name = 'Fish_PecL';
+  pecLBone.position.set(spanX * 0.24, -spanY * 0.04, spanZ * 0.04);
+
+  const pecRBone = new THREE.Bone();
+  pecRBone.name = 'Fish_PecR';
+  pecRBone.position.set(-spanX * 0.24, -spanY * 0.04, spanZ * 0.04);
+
+  const midBone = new THREE.Bone();
+  midBone.name = 'Fish_Mid';
+  midBone.position.set(0, 0, zMid - zRoot);
+
+  const rearBone = new THREE.Bone();
+  rearBone.name = 'Fish_Rear';
+  rearBone.position.set(0, 0, zRear - zMid);
+
+  const tailBone = new THREE.Bone();
+  tailBone.name = 'Fish_Tail';
+  tailBone.position.set(0, 0, zTail - zRear);
+
+  midBone.add(rearBone);
+  rearBone.add(tailBone);
+  rootBone.add(headBone, pecLBone, pecRBone, midBone);
+  skinnedMesh.add(rootBone);
+
+  parent.remove(mesh);
+  parent.add(skinnedMesh);
+
+  rawScene.updateMatrixWorld(true);
+  skinnedMesh.bind(new THREE.Skeleton([rootBone, headBone, pecLBone, pecRBone, midBone, rearBone, tailBone]));
+
+  const tmpQuat = new THREE.Quaternion();
+  const tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  const buildFishClip = (name: string, duration: number, steps: number, amp: number, isEating = false): THREE.AnimationClip => {
+    const times: number[] = [];
+    const rootPos: number[] = [];
+    const rootQ: number[] = [];
+    const headQ: number[] = [];
+    const pecLQ: number[] = [];
+    const pecRQ: number[] = [];
+    const midQ: number[] = [];
+    const rearQ: number[] = [];
+    const tailQ: number[] = [];
+
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const rad = u * Math.PI * 2;
+      times.push(u * duration);
+
+      const eatPeck = isEating ? Math.sin(rad * 2) : 0;
+      const swayX = Math.sin(rad) * (spanX * 0.025 * amp);
+      const bobY = isEating ? eatPeck * (spanY * 0.04) : Math.sin(rad * 2) * (spanY * 0.012 * amp);
+      const peckZ = isEating ? Math.max(0, eatPeck) * (spanZ * 0.065) : 0;
+      rootPos.push(midX + swayX, midY + bobY, zRoot + peckZ);
+
+      const rootYaw = Math.sin(rad) * 0.055 * amp;
+      const rootPitch = isEating ? 0.14 + eatPeck * 0.18 : 0;
+      const rootRoll = Math.cos(rad) * 0.045 * amp;
+      tmpEuler.set(rootPitch, rootYaw, rootRoll, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      rootQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(isEating ? eatPeck * 0.14 : 0, -rootYaw * 0.65, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      headQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      const pecBeat = Math.sin(rad * (isEating ? 2 : 1) + 0.5) * (isEating ? 0.28 : 0.18) * amp;
+      tmpEuler.set(pecBeat * 0.25, pecBeat, pecBeat * 0.35, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      pecLQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(pecBeat * 0.25, -pecBeat, -pecBeat * 0.35, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      pecRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, Math.sin(rad - 0.72) * 0.11 * amp, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      midQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, Math.sin(rad - 1.55) * 0.21 * amp, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      rearQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(0, Math.sin(rad - 2.38) * 0.34 * amp, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      tailQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+    }
+
+    return new THREE.AnimationClip(name, duration, [
+      new THREE.VectorKeyframeTrack('Fish_Root.position', times, rootPos),
+      new THREE.QuaternionKeyframeTrack('Fish_Root.quaternion', times, rootQ),
+      new THREE.QuaternionKeyframeTrack('Fish_Head.quaternion', times, headQ),
+      new THREE.QuaternionKeyframeTrack('Fish_PecL.quaternion', times, pecLQ),
+      new THREE.QuaternionKeyframeTrack('Fish_PecR.quaternion', times, pecRQ),
+      new THREE.QuaternionKeyframeTrack('Fish_Mid.quaternion', times, midQ),
+      new THREE.QuaternionKeyframeTrack('Fish_Rear.quaternion', times, rearQ),
+      new THREE.QuaternionKeyframeTrack('Fish_Tail.quaternion', times, tailQ),
+    ]);
+  };
+
+  return [
+    buildFishClip('FishSwim', 0.96, 20, 1.0, false),
+    buildFishClip('FishDart', 0.46, 16, 1.42, false),
+    buildFishClip('FishEat', 1.15, 20, 0.78, true),
+  ];
+}
+
+/**
+ * Auto-rigs static Y-up +Z-forward sea turtle GLB (penyu.glb) into an articulated 6-bone
+ * SkinnedMesh with figure-8 hydrofoil front flipper strokes, rear steering flippers, and calm head sweep.
+ */
+function autoRigStaticTurtleIfNeeded(
+  rawScene: THREE.Group,
+  animations: THREE.AnimationClip[],
+): THREE.AnimationClip[] {
+  if (animations.length > 0) return animations;
+
+  let targetMesh: THREE.Mesh | null = null;
+  rawScene.traverse((obj) => {
+    if (!targetMesh && (obj as THREE.Mesh).isMesh && !(obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      targetMesh = obj as THREE.Mesh;
+    }
+  });
+  if (!targetMesh) return animations;
+
+  const mesh = targetMesh as THREE.Mesh;
+  const parent = mesh.parent;
+  if (!parent) return animations;
+
+  const geom = mesh.geometry.clone();
+  const posAttr = geom.getAttribute('position');
+  if (!posAttr) return animations;
+
+  geom.computeBoundingBox();
+  const bb = geom.boundingBox;
+  if (!bb) return animations;
+
+  const minX = bb.min.x;
+  const maxX = bb.max.x;
+  const minY = bb.min.y;
+  const maxY = bb.max.y;
+  const minZ = bb.min.z;
+  const maxZ = bb.max.z;
+  const spanX = Math.max(maxX - minX, 0.001);
+  const spanY = Math.max(maxY - minY, 0.001);
+  const spanZ = Math.max(maxZ - minZ, 0.001);
+  const midX = (minX + maxX) * 0.5;
+  const halfX = spanX * 0.5;
+
+  // Bone indices: 0: Turtle_Root, 1: Turtle_Head, 2: Turtle_FlipL, 3: Turtle_FlipR, 4: Turtle_RearL, 5: Turtle_RearR
+  const rootPos0 = new THREE.Vector3(midX, minY + spanY * 0.48, minZ + spanZ * 0.50);
+  const headPos0 = new THREE.Vector3(midX, minY + spanY * 0.54, minZ + spanZ * 0.77);
+  const flipLPos0 = new THREE.Vector3(midX + halfX * 0.29, minY + spanY * 0.40, minZ + spanZ * 0.64);
+  const flipRPos0 = new THREE.Vector3(midX - halfX * 0.29, minY + spanY * 0.40, minZ + spanZ * 0.64);
+  const rearLPos0 = new THREE.Vector3(midX + halfX * 0.20, minY + spanY * 0.30, minZ + spanZ * 0.22);
+  const rearRPos0 = new THREE.Vector3(midX - halfX * 0.20, minY + spanY * 0.30, minZ + spanZ * 0.22);
+
+  const vertCount = posAttr.count;
+  const skinIndices = new Uint16Array(vertCount * 4);
+  const skinWeights = new Float32Array(vertCount * 4);
+
+  for (let i = 0; i < vertCount; i++) {
+    const vx = posAttr.getX(i);
+    const vz = posAttr.getZ(i);
+    const uz = (vz - minZ) / spanZ; // 0 = rear flippers, 1 = turtle head tip
+    const absLat = Math.abs(vx - midX) / halfX;
+    const isLeft = vx >= midX;
+
+    let i0 = 0;
+    let w0 = 1;
+    let i1 = 0;
+    let w1 = 0;
+
+    if (uz > 0.75 && absLat < 0.26) {
+      // Head & neck protruding from front of carapace
+      const f = smoothstep(0.75, 0.85, uz) * (1 - smoothstep(0.18, 0.26, absLat));
+      w0 = 1 - f;
+      i1 = 1;
+      w1 = f;
+    } else if (uz >= 0.32 && absLat > 0.26) {
+      // Long front hydrofoil flippers
+      const f = smoothstep(0.26, 0.42, absLat) * smoothstep(0.32, 0.44, uz);
+      w0 = 1 - f;
+      i1 = isLeft ? 2 : 3;
+      w1 = f;
+    } else if (uz < 0.28 && absLat > 0.14) {
+      // Rear rudder flippers
+      const f = smoothstep(0.28, 0.18, uz) * smoothstep(0.14, 0.26, absLat);
+      w0 = 1 - f;
+      i1 = isLeft ? 4 : 5;
+      w1 = f;
+    }
+
+    const sum = Math.max(1e-5, w0 + w1);
+    const base = i * 4;
+    skinIndices[base] = i0;
+    skinWeights[base] = w0 / sum;
+    skinIndices[base + 1] = i1;
+    skinWeights[base + 1] = w1 / sum;
+    skinIndices[base + 2] = 0;
+    skinWeights[base + 2] = 0;
+    skinIndices[base + 3] = 0;
+    skinWeights[base + 3] = 0;
+  }
+
+  geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+
+  const skinnedMesh = new THREE.SkinnedMesh(geom, mesh.material);
+  skinnedMesh.name = mesh.name || 'AutoRiggedTurtle';
+  skinnedMesh.position.copy(mesh.position);
+  skinnedMesh.quaternion.copy(mesh.quaternion);
+  skinnedMesh.scale.copy(mesh.scale);
+  skinnedMesh.castShadow = true;
+  skinnedMesh.receiveShadow = true;
+  skinnedMesh.frustumCulled = false;
+
+  const mkBone = (name: string, wp: THREE.Vector3, pp: THREE.Vector3 | null) => {
+    const b = new THREE.Bone();
+    b.name = name;
+    if (pp) b.position.copy(wp).sub(pp);
+    else b.position.copy(wp);
+    return b;
+  };
+
+  const rootBone = mkBone('Turtle_Root', rootPos0, null);
+  const headBone = mkBone('Turtle_Head', headPos0, rootPos0);
+  const flipLBone = mkBone('Turtle_FlipL', flipLPos0, rootPos0);
+  const flipRBone = mkBone('Turtle_FlipR', flipRPos0, rootPos0);
+  const rearLBone = mkBone('Turtle_RearL', rearLPos0, rootPos0);
+  const rearRBone = mkBone('Turtle_RearR', rearRPos0, rootPos0);
+
+  rootBone.add(headBone, flipLBone, flipRBone, rearLBone, rearRBone);
+  skinnedMesh.add(rootBone);
+
+  parent.remove(mesh);
+  parent.add(skinnedMesh);
+
+  rawScene.updateMatrixWorld(true);
+  skinnedMesh.bind(new THREE.Skeleton([rootBone, headBone, flipLBone, flipRBone, rearLBone, rearRBone]));
+
+  const tmpQuat = new THREE.Quaternion();
+  const tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  const buildTurtleClip = (name: string, duration: number, steps: number, amp: number): THREE.AnimationClip => {
+    const times: number[] = [];
+    const rootPos: number[] = [];
+    const rootQ: number[] = [];
+    const headQ: number[] = [];
+    const flipLQ: number[] = [];
+    const flipRQ: number[] = [];
+    const rearLQ: number[] = [];
+    const rearRQ: number[] = [];
+
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const rad = u * Math.PI * 2;
+      times.push(u * duration);
+
+      // Gentle buoyant surge during flipper power downstroke
+      const heaveY = Math.sin(rad - 0.7) * (spanY * 0.04 * amp);
+      const surgeZ = Math.cos(rad - 0.5) * (spanZ * 0.016 * amp);
+      rootPos.push(rootPos0.x, rootPos0.y + heaveY, rootPos0.z + surgeZ);
+
+      tmpEuler.set(Math.sin(rad - 0.4) * 0.045 * amp, 0, Math.sin(rad * 0.5) * 0.02, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      rootQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      // Calm underwater gaze scanning slightly left & right
+      tmpEuler.set(Math.sin(rad - 0.3) * 0.06, Math.sin(rad) * 0.11, 0, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      headQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      // Iconic sea-turtle figure-8 rowing stroke: down-and-back power stroke + feathered up-and-forward recovery
+      const flapZ = Math.sin(rad) * 0.46 * amp;
+      const sweepY = Math.cos(rad) * 0.24 * amp;
+      const twistX = Math.cos(rad) * 0.26 * amp;
+
+      tmpEuler.set(twistX, sweepY, flapZ, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      flipLQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(twistX, -sweepY, -flapZ, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      flipRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      // Rear flippers act as serene underwater rudders
+      const rearPitch = Math.sin(rad - 1.1) * 0.12 * amp;
+      tmpEuler.set(rearPitch, 0, Math.cos(rad) * 0.08 * amp, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      rearLQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+      tmpEuler.set(-rearPitch, 0, -Math.cos(rad) * 0.08 * amp, 'YXZ');
+      tmpQuat.setFromEuler(tmpEuler);
+      rearRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+    }
+
+    return new THREE.AnimationClip(name, duration, [
+      new THREE.VectorKeyframeTrack('Turtle_Root.position', times, rootPos),
+      new THREE.QuaternionKeyframeTrack('Turtle_Root.quaternion', times, rootQ),
+      new THREE.QuaternionKeyframeTrack('Turtle_Head.quaternion', times, headQ),
+      new THREE.QuaternionKeyframeTrack('Turtle_FlipL.quaternion', times, flipLQ),
+      new THREE.QuaternionKeyframeTrack('Turtle_FlipR.quaternion', times, flipRQ),
+      new THREE.QuaternionKeyframeTrack('Turtle_RearL.quaternion', times, rearLQ),
+      new THREE.QuaternionKeyframeTrack('Turtle_RearR.quaternion', times, rearRQ),
+    ]);
+  };
+
+  return [
+    buildTurtleClip('TurtleSwim', 2.25, 28, 1.0),
+    buildTurtleClip('TurtleGlide', 3.4, 24, 0.48),
+  ];
+}
+
+/**
+ * Auto-rigs static Y-up +Z-pincer crab GLB (kepiting.glb) into an articulated 7-bone SkinnedMesh
+ * with crisp crustacean sideways scuttling (CrabWalk), seabed-carcass scooping/decomposing (CrabFeed),
+ * and calm benthic breathing (CrabIdle).
+ */
+function autoRigStaticCrabIfNeeded(
+  rawScene: THREE.Group,
+  animations: THREE.AnimationClip[],
+): THREE.AnimationClip[] {
+  if (animations.length > 0) return animations;
+
+  let targetMesh: THREE.Mesh | null = null;
+  rawScene.traverse((obj) => {
+    if (!targetMesh && (obj as THREE.Mesh).isMesh && !(obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      targetMesh = obj as THREE.Mesh;
+    }
+  });
+  if (!targetMesh) return animations;
+
+  const mesh = targetMesh as THREE.Mesh;
+  const parent = mesh.parent;
+  if (!parent) return animations;
+
+  const geom = mesh.geometry.clone();
+  const posAttr = geom.getAttribute('position');
+  if (!posAttr) return animations;
+
+  geom.computeBoundingBox();
+  const bb = geom.boundingBox;
+  if (!bb) return animations;
+
+  const minX = bb.min.x;
+  const maxX = bb.max.x;
+  const minY = bb.min.y;
+  const maxY = bb.max.y;
+  const minZ = bb.min.z;
+  const maxZ = bb.max.z;
+  const spanX = Math.max(maxX - minX, 0.001);
+  const spanY = Math.max(maxY - minY, 0.001);
+  const spanZ = Math.max(maxZ - minZ, 0.001);
+  const midX = (minX + maxX) * 0.5;
+  const halfX = spanX * 0.5;
+
+  // Bone indices:
+  // 0: Crab_Root
+  // 1: Crab_ClawL (+X, +Z), 2: Crab_ClawR (-X, +Z)
+  // 3: Crab_LegsLF, 4: Crab_LegsLR, 5: Crab_LegsRF, 6: Crab_LegsRR
+  const rootPos0 = new THREE.Vector3(midX, minY + spanY * 0.34, minZ + spanZ * 0.44);
+  const clawLPos0 = new THREE.Vector3(midX + halfX * 0.28, minY + spanY * 0.44, minZ + spanZ * 0.66);
+  const clawRPos0 = new THREE.Vector3(midX - halfX * 0.28, minY + spanY * 0.44, minZ + spanZ * 0.66);
+  const legsLFPos0 = new THREE.Vector3(midX + halfX * 0.34, minY + spanY * 0.28, minZ + spanZ * 0.48);
+  const legsLRPos0 = new THREE.Vector3(midX + halfX * 0.32, minY + spanY * 0.28, minZ + spanZ * 0.26);
+  const legsRFPos0 = new THREE.Vector3(midX - halfX * 0.34, minY + spanY * 0.28, minZ + spanZ * 0.48);
+  const legsRRPos0 = new THREE.Vector3(midX - halfX * 0.32, minY + spanY * 0.28, minZ + spanZ * 0.26);
+
+  const vertCount = posAttr.count;
+  const skinIndices = new Uint16Array(vertCount * 4);
+  const skinWeights = new Float32Array(vertCount * 4);
+
+  for (let i = 0; i < vertCount; i++) {
+    const vx = posAttr.getX(i);
+    const vy = posAttr.getY(i);
+    const vz = posAttr.getZ(i);
+    const uy = (vy - minY) / spanY;
+    const uz = (vz - minZ) / spanZ;
+    const absLat = Math.abs(vx - midX) / halfX;
+    const isLeft = vx >= midX;
+
+    let i0 = 0;
+    let w0 = 1;
+    let i1 = 0;
+    let w1 = 0;
+
+    // Front raised pincers (verified: Z-slice 4-5 has high Y midY01=0.71..0.82!)
+    const clawMask = smoothstep(0.58, 0.72, uz) * smoothstep(0.32, 0.50, uy);
+    if (clawMask > 0.05) {
+      w0 = 1 - clawMask;
+      i1 = isLeft ? 1 : 2;
+      w1 = clawMask;
+    } else if (absLat > 0.24 && uz < 0.66 && uy < 0.56) {
+      // Lateral walking legs split into front & rear clusters per side for alternating gait
+      const legMask = smoothstep(0.24, 0.42, absLat) * (1 - smoothstep(0.46, 0.58, uy));
+      const isFrontLeg = uz >= 0.38;
+      w0 = 1 - legMask;
+      i1 = isLeft ? (isFrontLeg ? 3 : 4) : isFrontLeg ? 5 : 6;
+      w1 = legMask;
+    }
+
+    const sum = Math.max(1e-5, w0 + w1);
+    const base = i * 4;
+    skinIndices[base] = i0;
+    skinWeights[base] = w0 / sum;
+    skinIndices[base + 1] = i1;
+    skinWeights[base + 1] = w1 / sum;
+    skinIndices[base + 2] = 0;
+    skinWeights[base + 2] = 0;
+    skinIndices[base + 3] = 0;
+    skinWeights[base + 3] = 0;
+  }
+
+  geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+
+  const skinnedMesh = new THREE.SkinnedMesh(geom, mesh.material);
+  skinnedMesh.name = mesh.name || 'AutoRiggedCrab';
+  skinnedMesh.position.copy(mesh.position);
+  skinnedMesh.quaternion.copy(mesh.quaternion);
+  skinnedMesh.scale.copy(mesh.scale);
+  skinnedMesh.castShadow = true;
+  skinnedMesh.receiveShadow = true;
+  skinnedMesh.frustumCulled = false;
+
+  const mkBone = (name: string, wp: THREE.Vector3, pp: THREE.Vector3 | null) => {
+    const b = new THREE.Bone();
+    b.name = name;
+    if (pp) b.position.copy(wp).sub(pp);
+    else b.position.copy(wp);
+    return b;
+  };
+
+  const rootBone = mkBone('Crab_Root', rootPos0, null);
+  const clawL = mkBone('Crab_ClawL', clawLPos0, rootPos0);
+  const clawR = mkBone('Crab_ClawR', clawRPos0, rootPos0);
+  const legsLF = mkBone('Crab_LegsLF', legsLFPos0, rootPos0);
+  const legsLR = mkBone('Crab_LegsLR', legsLRPos0, rootPos0);
+  const legsRF = mkBone('Crab_LegsRF', legsRFPos0, rootPos0);
+  const legsRR = mkBone('Crab_LegsRR', legsRRPos0, rootPos0);
+
+  rootBone.add(clawL, clawR, legsLF, legsLR, legsRF, legsRR);
+  skinnedMesh.add(rootBone);
+
+  parent.remove(mesh);
+  parent.add(skinnedMesh);
+
+  rawScene.updateMatrixWorld(true);
+  skinnedMesh.bind(new THREE.Skeleton([rootBone, clawL, clawR, legsLF, legsLR, legsRF, legsRR]));
+
+  const tmpQuat = new THREE.Quaternion();
+  const tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  const buildCrabClip = (name: string, duration: number, steps: number, mode: 'walk' | 'feed' | 'idle'): THREE.AnimationClip => {
+    const times: number[] = [];
+    const rootPos: number[] = [];
+    const rootQ: number[] = [];
+    const clawLQ: number[] = [];
+    const clawRQ: number[] = [];
+    const lfQ: number[] = [];
+    const lrQ: number[] = [];
+    const rfQ: number[] = [];
+    const rrQ: number[] = [];
+
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const rad = u * Math.PI * 2;
+      times.push(u * duration);
+
+      if (mode === 'walk') {
+        const scuttleBob = Math.abs(Math.sin(rad * 2)) * (spanY * 0.032);
+        rootPos.push(rootPos0.x, rootPos0.y + scuttleBob, rootPos0.z);
+        tmpEuler.set(Math.sin(rad * 2) * 0.03, 0, Math.sin(rad) * 0.055, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        rootQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        // Alert balanced pincers bobbing slightly during sideways scuttle
+        tmpEuler.set(-0.08 + Math.sin(rad) * 0.09, Math.cos(rad) * 0.07, 0.04, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        clawLQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        tmpEuler.set(-0.08 - Math.sin(rad) * 0.09, -Math.cos(rad) * 0.07, -0.04, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        clawRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        // Alternating multi-leg scuttling cadence
+        const a1 = Math.sin(rad) * 0.28;
+        const a2 = Math.sin(rad + Math.PI) * 0.28;
+        const lift1 = Math.max(0, Math.cos(rad)) * 0.22;
+        const lift2 = Math.max(0, Math.cos(rad + Math.PI)) * 0.22;
+
+        tmpEuler.set(0, a1, lift1, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        lfQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        tmpEuler.set(0, a2, lift2, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        lrQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        tmpEuler.set(0, -a2, -lift2, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        rfQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        tmpEuler.set(0, -a1, -lift1, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        rrQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+      } else if (mode === 'feed') {
+        // Lowered over dead seabed carcass, alternating left/right pincers tearing & scooping organic bits to mouth!
+        rootPos.push(rootPos0.x, rootPos0.y - spanY * 0.035, rootPos0.z + spanZ * 0.02);
+        tmpEuler.set(0.14 + Math.sin(rad * 2) * 0.045, Math.sin(rad) * 0.06, 0, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        rootQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        const scoopL = Math.sin(rad);
+        const scoopR = Math.sin(rad + Math.PI);
+        tmpEuler.set(0.28 + scoopL * 0.24, -0.18 - scoopL * 0.22, -0.10, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        clawLQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        tmpEuler.set(0.28 + scoopR * 0.24, 0.18 + scoopR * 0.22, 0.10, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        clawRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        // Subtle stabilizing foot shifts while feeding
+        const shift = Math.sin(rad) * 0.06;
+        tmpEuler.set(0, shift, 0.03, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        lfQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+        lrQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+        tmpEuler.set(0, -shift, -0.03, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        rfQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+        rrQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+      } else {
+        // Calm idle on seabed
+        rootPos.push(rootPos0.x, rootPos0.y + Math.sin(rad) * (spanY * 0.012), rootPos0.z);
+        tmpEuler.set(0, 0, Math.sin(rad) * 0.015, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        rootQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        tmpEuler.set(Math.sin(rad) * 0.08, Math.cos(rad) * 0.06, 0, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        clawLQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        tmpEuler.set(Math.sin(rad + 0.8) * 0.08, -Math.cos(rad + 0.8) * 0.06, 0, 'YXZ');
+        tmpQuat.setFromEuler(tmpEuler);
+        clawRQ.push(tmpQuat.x, tmpQuat.y, tmpQuat.z, tmpQuat.w);
+
+        lfQ.push(0, 0, 0, 1);
+        lrQ.push(0, 0, 0, 1);
+        rfQ.push(0, 0, 0, 1);
+        rrQ.push(0, 0, 0, 1);
+      }
+    }
+
+    return new THREE.AnimationClip(name, duration, [
+      new THREE.VectorKeyframeTrack('Crab_Root.position', times, rootPos),
+      new THREE.QuaternionKeyframeTrack('Crab_Root.quaternion', times, rootQ),
+      new THREE.QuaternionKeyframeTrack('Crab_ClawL.quaternion', times, clawLQ),
+      new THREE.QuaternionKeyframeTrack('Crab_ClawR.quaternion', times, clawRQ),
+      new THREE.QuaternionKeyframeTrack('Crab_LegsLF.quaternion', times, lfQ),
+      new THREE.QuaternionKeyframeTrack('Crab_LegsLR.quaternion', times, lrQ),
+      new THREE.QuaternionKeyframeTrack('Crab_LegsRF.quaternion', times, rfQ),
+      new THREE.QuaternionKeyframeTrack('Crab_LegsRR.quaternion', times, rrQ),
+    ]);
+  };
+
+  return [
+    buildCrabClip('CrabWalk', 0.68, 18, 'walk'),
+    buildCrabClip('CrabFeed', 1.28, 22, 'feed'),
+    buildCrabClip('CrabIdle', 2.8, 16, 'idle'),
+  ];
+}
+
+/**
  * Normalizes any imported GLB/GLTF scene so its bottom-center rests cleanly at (0, 0, 0)
  * and its bounding height matches the ecosystem scale automatically.
  */
@@ -2864,12 +3981,16 @@ function normalizeImportedGlb(
   box.getCenter(center);
 
   // For tikus (with straightened trailing tail), scale by torso height/width rather than tail-extended Z span
-  // and keep the turning pivot & contact shadow centered cleanly under the torso & 4 paws!
+  // For flat wide stingray (ikan_kecil3.glb), scale smoothly by wingspan so it glides at a graceful ~1.55m
+  const isStingray = slotId === 'ikan_kecil' && size.x > size.y * 2.2;
   const maxAxis =
     slotId === 'tikus'
       ? Math.max(size.y * 1.28, size.x * 0.85, 0.001)
-      : Math.max(size.y, size.x * 0.65, size.z * 0.65, 0.001);
-  const normScale = targetHeight / maxAxis;
+      : isStingray
+        ? Math.max(size.y, size.x * 0.48, size.z * 0.48, 0.001)
+        : Math.max(size.y, size.x * 0.65, size.z * 0.65, 0.001);
+  const effectiveTarget = isStingray ? targetHeight * 1.12 : targetHeight;
+  const normScale = effectiveTarget / maxAxis;
 
   rawScene.scale.multiplyScalar(normScale);
   rawScene.updateMatrixWorld(true);
@@ -2878,7 +3999,7 @@ function normalizeImportedGlb(
   const scaledCenter = new THREE.Vector3();
   scaledBox.getCenter(scaledCenter);
 
-  // Center X & Z and ground bottom flush at Y = 0 (center Y for swimming shark)
+  // Center X & Z and ground bottom flush at Y = 0 (center Y for swimming marine animals)
   rawScene.position.x -= scaledCenter.x;
   if (slotId === 'tikus') {
     const scaledH = scaledBox.max.y - scaledBox.min.y;
@@ -2887,7 +4008,8 @@ function normalizeImportedGlb(
   } else {
     rawScene.position.z -= scaledCenter.z;
   }
-  rawScene.position.y -= slotId === 'hiu' ? scaledCenter.y : scaledBox.min.y;
+  const centerY = slotId === 'hiu' || slotId === 'ikan_kecil' || slotId === 'penyu';
+  rawScene.position.y -= centerY ? scaledCenter.y : scaledBox.min.y;
 
   rawScene.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
@@ -2928,11 +4050,21 @@ function normalizeImportedGlb(
             // Natural matte desert camel wool/hide instead of glossy 0.266 roughness
             std.metalness = Math.min(std.metalness, 0.04);
             std.roughness = Math.max(std.roughness, 0.78);
-          } else if (slotId === 'hiu') {
-            // Wet underwater shark skin sheen
+          } else if (slotId === 'hiu' || slotId === 'ikan_kecil') {
+            // Wet iridescent underwater fish & shark scales
+            std.metalness = Math.min(std.metalness, 0.08);
+            std.roughness = THREE.MathUtils.clamp(std.roughness, 0.32, 0.52);
+            std.envMapIntensity = 0.98;
+          } else if (slotId === 'penyu') {
+            // Smooth damp sea-turtle carapace & skin underwater
             std.metalness = Math.min(std.metalness, 0.06);
-            std.roughness = THREE.MathUtils.clamp(std.roughness, 0.36, 0.52);
-            std.envMapIntensity = 0.96;
+            std.roughness = THREE.MathUtils.clamp(std.roughness, 0.38, 0.58);
+            std.envMapIntensity = 0.94;
+          } else if (slotId === 'kepiting') {
+            // Wet crustacean chitin shell on sandy seabed
+            std.metalness = Math.min(std.metalness, 0.10);
+            std.roughness = THREE.MathUtils.clamp(std.roughness, 0.34, 0.54);
+            std.envMapIntensity = 0.95;
           } else if (slotId === 'katak') {
             // Moist paddy frog skin
             std.metalness = Math.min(std.metalness, 0.04);
@@ -2958,7 +4090,10 @@ const DEFAULT_MODEL_ROTATION_Y: Partial<Record<ModelSlotId, number>> = {
   // +Z-facing GLBs rotate +90deg; -Z-facing GLBs (katak.glb) rotate -90deg.
   harimau: 90,
   tikus: 90,
+  ikan_kecil: 90,
+  penyu: 90,
   hiu: 90,
+  kepiting: 90,
   unta: 90,
   kalajengking: 90,
   katak: -90,
@@ -2968,6 +4103,7 @@ class CustomAssetRegistry {
   private gltfLoader = new GLTFLoader();
   private textureLoader = new THREE.TextureLoader();
   private models = new Map<ModelSlotId, LoadedGlbEntry>();
+  private modelVariants = new Map<ModelSlotId, LoadedGlbEntry[]>();
   private textures = new Map<GroundTextureSlotId, LoadedTextureEntry>();
   private listeners = new Set<() => void>();
   private staticLoaded = false;
@@ -3001,6 +4137,24 @@ class CustomAssetRegistry {
     }));
   }
 
+  private prepareSlotAnimations(
+    slotId: ModelSlotId,
+    scene: THREE.Group,
+    animations: THREE.AnimationClip[],
+  ): THREE.AnimationClip[] {
+    if (slotId === 'rusa') return autoRigStaticDeerIfNeeded(scene, animations);
+    if (slotId === 'harimau') return autoSynthesizeTigerClipsIfNeeded(animations);
+    if (slotId === 'tikus') return autoRigStaticMouseIfNeeded(scene, animations);
+    if (slotId === 'hiu') return autoRigStaticSharkIfNeeded(scene, animations);
+    if (slotId === 'unta') return autoRigStaticCamelIfNeeded(scene, animations);
+    if (slotId === 'katak') return autoPrepareFrogClipsIfNeeded(animations);
+    if (slotId === 'kalajengking') return autoPrepareScorpionClipsIfNeeded(animations);
+    if (slotId === 'ikan_kecil') return autoRigStaticFishIfNeeded(scene, animations);
+    if (slotId === 'penyu') return autoRigStaticTurtleIfNeeded(scene, animations);
+    if (slotId === 'kepiting') return autoRigStaticCrabIfNeeded(scene, animations);
+    return animations;
+  }
+
   public subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -3030,7 +4184,8 @@ class CustomAssetRegistry {
   }
 
   /**
-   * Automatically loads any static .glb or texture paths configured in STATIC_CODE_GLB_PATHS.
+   * Automatically loads any static .glb or texture paths configured in STATIC_CODE_GLB_PATHS
+   * and multi-variant pools configured in STATIC_CODE_GLB_VARIANTS.
    */
   public async preloadConfiguredCodeAssets(): Promise<void> {
     if (this.staticLoaded) return;
@@ -3064,9 +4219,54 @@ class CustomAssetRegistry {
         },
       );
 
+    // 1. Multi-variant GLB slots (e.g. ikan_kecil -> angelfish, clownfish, stingray)
+    const variantSlotSet = new Set<ModelSlotId>();
+    (Object.entries(STATIC_CODE_GLB_VARIANTS) as Array<[ModelSlotId, string[] | undefined]>).forEach(
+      ([slotId, urls]) => {
+        if (!urls || urls.length === 0) return;
+        variantSlotSet.add(slotId);
+        const variantTasks = urls.map((url) => {
+          const fileName = url.split('/').pop() || url;
+          const candidateUrls = url.startsWith('/models/')
+            ? [url, `/${fileName}`]
+            : [url, `/models/${fileName}`];
+          return loadGlbWithFallback(candidateUrls).then((result): LoadedGlbEntry | null => {
+            if (!result) return null;
+            const preparedAnims = this.prepareSlotAnimations(slotId, result.scene, result.animations);
+            const targetH = TARGET_HEIGHT_MAP.get(slotId) ?? 1.4;
+            const template = normalizeImportedGlb(
+              result.scene,
+              targetH,
+              slotId.startsWith('flora_'),
+              slotId,
+            );
+            return {
+              slotId,
+              fileName: result.loadedUrl.split('/').pop() || result.loadedUrl,
+              template,
+              animations: preparedAnims,
+              scaleMultiplier: 1,
+              rotationYDeg: DEFAULT_MODEL_ROTATION_Y[slotId] ?? 0,
+            };
+          });
+        });
+
+        tasks.push(
+          Promise.all(variantTasks).then((entries) => {
+            const valid = entries.filter((e): e is LoadedGlbEntry => e !== null);
+            if (valid.length > 0) {
+              this.modelVariants.set(slotId, valid);
+              this.models.set(slotId, valid[0]);
+            }
+          }),
+        );
+      },
+    );
+
+    // 2. Single-model GLB slots
     (Object.entries(STATIC_CODE_GLB_PATHS) as Array<[ModelSlotId, string | undefined]>).forEach(
       ([slotId, url]) => {
-        if (!url || !url.trim()) return;
+        if (!url || !url.trim() || variantSlotSet.has(slotId)) return;
         const fileName = url.split('/').pop() || url;
         const candidateUrls = url.startsWith('/models/')
           ? [url, `/${fileName}`]
@@ -3074,22 +4274,7 @@ class CustomAssetRegistry {
         tasks.push(
           loadGlbWithFallback(candidateUrls).then((result) => {
             if (!result) return;
-            const preparedAnims =
-              slotId === 'rusa'
-                ? autoRigStaticDeerIfNeeded(result.scene, result.animations)
-                : slotId === 'harimau'
-                  ? autoSynthesizeTigerClipsIfNeeded(result.animations)
-                  : slotId === 'tikus'
-                    ? autoRigStaticMouseIfNeeded(result.scene, result.animations)
-                    : slotId === 'hiu'
-                      ? autoRigStaticSharkIfNeeded(result.scene, result.animations)
-                      : slotId === 'unta'
-                        ? autoRigStaticCamelIfNeeded(result.scene, result.animations)
-                        : slotId === 'katak'
-                          ? autoPrepareFrogClipsIfNeeded(result.animations)
-                          : slotId === 'kalajengking'
-                            ? autoPrepareScorpionClipsIfNeeded(result.animations)
-                            : result.animations;
+            const preparedAnims = this.prepareSlotAnimations(slotId, result.scene, result.animations);
             const targetH = TARGET_HEIGHT_MAP.get(slotId) ?? 1.4;
             const template = normalizeImportedGlb(
               result.scene,
@@ -3156,22 +4341,7 @@ class CustomAssetRegistry {
       },
     );
 
-    const preparedAnims =
-      slotId === 'rusa'
-        ? autoRigStaticDeerIfNeeded(gltf.scene, gltf.animations)
-        : slotId === 'harimau'
-          ? autoSynthesizeTigerClipsIfNeeded(gltf.animations)
-          : slotId === 'tikus'
-            ? autoRigStaticMouseIfNeeded(gltf.scene, gltf.animations)
-            : slotId === 'hiu'
-              ? autoRigStaticSharkIfNeeded(gltf.scene, gltf.animations)
-              : slotId === 'unta'
-                ? autoRigStaticCamelIfNeeded(gltf.scene, gltf.animations)
-                : slotId === 'katak'
-                  ? autoPrepareFrogClipsIfNeeded(gltf.animations)
-                  : slotId === 'kalajengking'
-                    ? autoPrepareScorpionClipsIfNeeded(gltf.animations)
-                    : gltf.animations;
+    const preparedAnims = this.prepareSlotAnimations(slotId, gltf.scene, gltf.animations);
     const targetH = TARGET_HEIGHT_MAP.get(slotId) ?? 1.4;
     const template = normalizeImportedGlb(
       gltf.scene,
@@ -3180,14 +4350,16 @@ class CustomAssetRegistry {
       slotId,
     );
 
-    this.models.set(slotId, {
+    const entry: LoadedGlbEntry = {
       slotId,
       fileName: file.name,
       template,
       animations: preparedAnims,
       scaleMultiplier: 1,
       rotationYDeg: DEFAULT_MODEL_ROTATION_Y[slotId] ?? 0,
-    });
+    };
+    this.modelVariants.delete(slotId);
+    this.models.set(slotId, entry);
     this.emit();
   }
 
@@ -3231,10 +4403,18 @@ class CustomAssetRegistry {
     if (!entry) return;
     entry.scaleMultiplier = scaleMultiplier;
     entry.rotationYDeg = rotationYDeg;
+    const variants = this.modelVariants.get(slotId);
+    if (variants) {
+      variants.forEach((v) => {
+        v.scaleMultiplier = scaleMultiplier;
+        v.rotationYDeg = rotationYDeg;
+      });
+    }
     this.emit();
   }
 
   public removeModel(slotId: ModelSlotId): void {
+    this.modelVariants.delete(slotId);
     if (this.models.delete(slotId)) {
       this.emit();
     }
@@ -3251,6 +4431,7 @@ class CustomAssetRegistry {
 
   public clearAll(): void {
     this.models.clear();
+    this.modelVariants.clear();
     this.textures.forEach((t) => t.texture.dispose());
     this.textures.clear();
     this.emit();
@@ -3270,6 +4451,7 @@ class CustomAssetRegistry {
    */
   public instantiateModel(
     slotId: ModelSlotId,
+    variantIndex = 0,
   ): {
     group: THREE.Group;
     mixer?: THREE.AnimationMixer;
@@ -3278,7 +4460,11 @@ class CustomAssetRegistry {
     actions?: Record<string, THREE.AnimationAction>;
     scaleMultiplier: number;
   } | null {
-    const entry = this.models.get(slotId);
+    const variants = this.modelVariants.get(slotId);
+    const entry =
+      variants && variants.length > 0
+        ? variants[Math.abs(variantIndex) % variants.length]
+        : this.models.get(slotId);
     if (!entry) return null;
 
     const container = new THREE.Group();
@@ -3310,7 +4496,7 @@ class CustomAssetRegistry {
 
         const rawName = (clip.name || '').toLowerCase();
         if (/walk|swim|pace/i.test(rawName)) actions!.walk = act;
-        else if (/run|canter|gallop|hunt/i.test(rawName)) actions!.run = act;
+        else if (/run|canter|gallop|hunt|dart/i.test(rawName)) actions!.run = act;
         else if (/jump|hop/i.test(rawName)) actions!.jump = act;
         else if (/defend/i.test(rawName)) actions!.defend = act;
         else if (/stalk|sneak|prowl/i.test(rawName)) actions!.stalk = act;
@@ -3319,12 +4505,19 @@ class CustomAssetRegistry {
         else if (/collapse|down|fallen/i.test(rawName)) actions!.collapsed = act;
         else if (/graze/i.test(rawName)) actions!.graze = act;
         else if (/rest|sit|lie|sleep/i.test(rawName)) actions!.rest = act;
-        else if (/idle|alert|stand/i.test(rawName)) actions!.idle = act;
+        else if (/idle|alert|stand|glide/i.test(rawName)) actions!.idle = act;
 
         if (idx === 0) {
           action = act;
           action.timeScale =
-            slotId === 'rusa' || slotId === 'hiu' || slotId === 'unta' || slotId === 'katak' || slotId === 'kalajengking'
+            slotId === 'rusa' ||
+            slotId === 'hiu' ||
+            slotId === 'unta' ||
+            slotId === 'katak' ||
+            slotId === 'kalajengking' ||
+            slotId === 'ikan_kecil' ||
+            slotId === 'penyu' ||
+            slotId === 'kepiting'
               ? 1.0
               : 0.92;
         } else if (idx === 1) {

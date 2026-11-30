@@ -82,6 +82,12 @@ import {
 } from './underwaterOcean';
 import { RainforestWildlifeSystem } from './wildlifeAI';
 import { SawahFoodChainSystem, SawahProducerRef } from './sawahFoodChainAI';
+import {
+  DesertFoodChainSystem,
+  FoodChainProducerRef,
+  MountainFoodChainSystem,
+  OceanFoodChainSystem,
+} from './ecosystemFoodChainAI';
 
 export type CameraMode = 'orbit' | 'fp';
 
@@ -285,6 +291,9 @@ export class EcosystemEngine {
   private sawahRig: SawahBiomeRig | null = null;
   private mountainRig: MountainBiomeRig | null = null;
   private sawahFoodChain: SawahFoodChainSystem | null = null;
+  private oceanFoodChain: OceanFoodChainSystem | null = null;
+  private mountainFoodChain: MountainFoodChainSystem | null = null;
+  private desertFoodChain: DesertFoodChainSystem | null = null;
   private noConsumerRig: NoConsumerEffectsRig | null = null;
   private underwaterRig: UnderwaterOceanRig | null = null;
   private underwaterCausticsUniforms: UnderwaterCausticsUniforms | null = null;
@@ -611,6 +620,9 @@ export class EcosystemEngine {
     this.rainforestRig = null;
     this.rainforestWildlife = null;
     this.sawahFoodChain = null;
+    this.oceanFoodChain = null;
+    this.mountainFoodChain = null;
+    this.desertFoodChain = null;
     this.climbableTrees = [];
     this.desertRig = null;
     this.sawahRig = null;
@@ -1197,7 +1209,7 @@ export class EcosystemEngine {
       };
 
       for (let i = 0; i < maxPool; i++) {
-        const customAnimal = customAssetStore.instantiateModel(modelType);
+        const customAnimal = customAssetStore.instantiateModel(modelType, i);
         let group: THREE.Group;
         let parts: AnimatedActorParts | undefined;
         let actorMixer: THREE.AnimationMixer | undefined;
@@ -1598,6 +1610,90 @@ export class EcosystemEngine {
           const idx = speciesIdx[actor.modelType] ?? 0;
           speciesIdx[actor.modelType] = idx + 1;
           this.sawahFoodChain.registerActor(actor, idx);
+        }
+      }
+    }
+
+    // Initialize dedicated Ocean food-chain AI (ikan_kecil eating kelp, hiu hunting ikan_kecil, penyu swimming, kepiting decomposing seabed carcasses)
+    if (biomeId === 'laut') {
+      const lautProducers: FoodChainProducerRef[] = this.producers.map((p) => ({
+        group: p.group,
+        x: p.group.position.x,
+        y: p.group.position.y,
+        z: p.group.position.z,
+        index: p.index,
+        baseScale: p.baseScale,
+        swayPhase: p.swayPhase,
+        kind: p.index % 2 === 0 ? 'kelp' : 'coral',
+      }));
+      this.oceanFoodChain = new OceanFoodChainSystem(lautProducers, this.lowPowerMode);
+      this.activeWorldGroup.add(this.oceanFoodChain.fxGroup);
+
+      const speciesIdx: Record<string, number> = {};
+      for (let i = 0; i < this.actors.length; i++) {
+        const actor = this.actors[i];
+        if (
+          actor.modelType === 'ikan_kecil' ||
+          actor.modelType === 'hiu' ||
+          actor.modelType === 'penyu' ||
+          actor.modelType === 'kepiting'
+        ) {
+          const idx = speciesIdx[actor.modelType] ?? 0;
+          speciesIdx[actor.modelType] = idx + 1;
+          this.oceanFoodChain.registerActor(actor, idx);
+        }
+      }
+    }
+
+    // Initialize dedicated Mountain food-chain AI (rubah stalking, chasing, pouncing & feeding on kambing; elang alpine soaring)
+    if (biomeId === 'pegunungan') {
+      this.mountainFoodChain = new MountainFoodChainSystem(this.lowPowerMode);
+      this.activeWorldGroup.add(this.mountainFoodChain.fxGroup);
+
+      const speciesIdx: Record<string, number> = {};
+      for (let i = 0; i < this.actors.length; i++) {
+        const actor = this.actors[i];
+        if (
+          actor.modelType === 'kambing' ||
+          actor.modelType === 'rubah' ||
+          actor.modelType === 'elang'
+        ) {
+          const idx = speciesIdx[actor.modelType] ?? 0;
+          speciesIdx[actor.modelType] = idx + 1;
+          this.mountainFoodChain.registerActor(actor, idx);
+        }
+      }
+    }
+
+    // Initialize dedicated Desert food-chain AI (unta eating cactus; ular_derik & kalajengking hunting tikus_kanguru; omnivore rubah_fennec hunting tikus_kanguru & kalajengking; elang catching ular_derik or rubah_fennec)
+    if (biomeId === 'gurun') {
+      const desertProducers: FoodChainProducerRef[] = this.producers.map((p) => ({
+        group: p.group,
+        x: p.group.position.x,
+        y: p.group.position.y,
+        z: p.group.position.z,
+        index: p.index,
+        baseScale: p.baseScale,
+        swayPhase: p.swayPhase,
+        kind: p.index >= 4 && p.index % 5 !== 0 && p.index % 5 !== 3 ? 'cactus' : 'other',
+      }));
+      this.desertFoodChain = new DesertFoodChainSystem(desertProducers, this.lowPowerMode);
+      this.activeWorldGroup.add(this.desertFoodChain.fxGroup);
+
+      const speciesIdx: Record<string, number> = {};
+      for (let i = 0; i < this.actors.length; i++) {
+        const actor = this.actors[i];
+        if (
+          actor.modelType === 'unta' ||
+          actor.modelType === 'tikus_kanguru' ||
+          actor.modelType === 'ular_derik' ||
+          actor.modelType === 'kalajengking' ||
+          actor.modelType === 'rubah_fennec' ||
+          actor.modelType === 'elang'
+        ) {
+          const idx = speciesIdx[actor.modelType] ?? 0;
+          speciesIdx[actor.modelType] = idx + 1;
+          this.desertFoodChain.registerActor(actor, idx);
         }
       }
     }
@@ -2505,6 +2601,22 @@ export class EcosystemEngine {
       this.sawahFoodChain!.update(t, dt, this.disturbance, surgeSpeedBoost);
     }
 
+    // Delegate Ocean, Mountain, and Desert food-chain wildlife AI systems
+    const useOceanAI = biomeId === 'laut' && this.oceanFoodChain !== null;
+    if (useOceanAI) {
+      this.oceanFoodChain!.update(t, dt, this.disturbance, surgeSpeedBoost);
+    }
+
+    const useMountainAI = biomeId === 'pegunungan' && this.mountainFoodChain !== null;
+    if (useMountainAI) {
+      this.mountainFoodChain!.update(t, dt, surgeSpeedBoost);
+    }
+
+    const useDesertAI = biomeId === 'gurun' && this.desertFoodChain !== null;
+    if (useDesertAI) {
+      this.desertFoodChain!.update(t, dt, this.disturbance, surgeSpeedBoost);
+    }
+
     // Pre-scan active Hutan tigers & paired chase runners (zero per-frame heap allocations)
     let activeHutanTigers = 0;
     let runnerSlot0: BiomeActorInstance | null = null;
@@ -2525,7 +2637,21 @@ export class EcosystemEngine {
       (useRainforestAI &&
         (actor.modelType === 'harimau' || actor.modelType === 'rusa' || actor.modelType === 'ular')) ||
       (useSawahAI &&
-        (actor.modelType === 'tikus' || actor.modelType === 'ular' || actor.modelType === 'elang'));
+        (actor.modelType === 'tikus' || actor.modelType === 'ular' || actor.modelType === 'elang')) ||
+      (useOceanAI &&
+        (actor.modelType === 'ikan_kecil' ||
+          actor.modelType === 'hiu' ||
+          actor.modelType === 'penyu' ||
+          actor.modelType === 'kepiting')) ||
+      (useMountainAI &&
+        (actor.modelType === 'kambing' || actor.modelType === 'rubah' || actor.modelType === 'elang')) ||
+      (useDesertAI &&
+        (actor.modelType === 'unta' ||
+          actor.modelType === 'tikus_kanguru' ||
+          actor.modelType === 'ular_derik' ||
+          actor.modelType === 'kalajengking' ||
+          actor.modelType === 'rubah_fennec' ||
+          actor.modelType === 'elang'));
 
     // Pass 1: Update scales, fluid predator-prey pursuit, and natural quadruped steering
     for (let i = 0; i < this.actors.length; i++) {

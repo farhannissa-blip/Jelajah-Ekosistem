@@ -1973,11 +1973,11 @@ export function animateAnimalParts(
     return;
   }
   if (parts.goatRig) {
-    animateMountainGoatRig(parts.goatRig, t, speedMult, poseHint?.walkWeight ?? 1);
+    animateMountainGoatRig(parts.goatRig, t, speedMult, poseHint?.walkWeight ?? 1, poseHint);
     return;
   }
   if (parts.kangarooRatRig) {
-    animateKangarooRatRig(parts.kangarooRatRig, t, speedMult);
+    animateKangarooRatRig(parts.kangarooRatRig, t, speedMult, poseHint);
     return;
   }
   if (parts.desertInsectRig) {
@@ -1993,11 +1993,11 @@ export function animateAnimalParts(
     return;
   }
   if (parts.fennecFoxRig) {
-    animateFennecFoxRig(parts.fennecFoxRig, t, speedMult);
+    animateFennecFoxRig(parts.fennecFoxRig, t, speedMult, poseHint);
     return;
   }
   if (parts.rattlesnakeRig) {
-    animateRattlesnakeRig(parts.rattlesnakeRig, t, speedMult);
+    animateRattlesnakeRig(parts.rattlesnakeRig, t, speedMult, poseHint);
     return;
   }
   if (parts.coyoteRig) {
@@ -2007,7 +2007,7 @@ export function animateAnimalParts(
 
   const s = poseHint?.gaitPhase !== undefined ? poseHint.gaitPhase : t * 4.5 * speedMult;
 
-  if (poseHint && (parts.kind === 'harimau' || parts.kind === 'rusa')) {
+  if (poseHint && (parts.kind === 'harimau' || parts.kind === 'rusa' || parts.kind === 'rubah')) {
     const walkW = poseHint.walkWeight ?? 0;
     const runW = poseHint.runWeight ?? 0;
     const stalkW = poseHint.stalkWeight ?? 0;
@@ -2016,7 +2016,7 @@ export function animateAnimalParts(
     const pounceW = poseHint.pounceWeight ?? 0;
     const feedW = poseHint.feedWeight ?? 0;
     const collapsedW = poseHint.collapsedWeight ?? 0;
-    const locoAmp = walkW * 0.34 + stalkW * 0.24 + runW * 0.62;
+    const locoAmp = walkW * 0.34 + stalkW * 0.24 + runW * 0.66;
 
     if (parts.legs && parts.legs.length >= 4) {
       // Natural quadruped phase coordination: 4-beat walk/stalk vs bounding run vs tucked rest / pounce / collapsed
@@ -2024,7 +2024,7 @@ export function animateAnimalParts(
       for (let i = 0; i < 4; i++) {
         const restFold = restW * (i < 2 ? -0.65 : 0.6);
         const grazeSpread = grazeW * (i === 0 ? -0.14 : i === 1 ? 0.1 : 0);
-        const pounceReach = pounceW * (i < 2 ? -0.75 : 0.55);
+        const pounceReach = pounceW * (i < 2 ? -0.78 : 0.58);
         const feedBrace = feedW * (i < 2 ? -0.22 : 0.18);
         const collapsedLimp = collapsedW * (i < 2 ? -0.35 + (i === 0 ? 0.12 : -0.1) : 0.28 + Math.sin(t * 1.1 + i) * 0.03);
         parts.legs[i].rotation.z =
@@ -2033,26 +2033,29 @@ export function animateAnimalParts(
     }
 
     if (parts.body) {
-      const baseBodyY = parts.kind === 'harimau' ? 0.92 : 0.98;
+      const baseBodyY = parts.kind === 'harimau' ? 0.92 : parts.kind === 'rubah' ? 0.64 : 0.98;
       const bob = Math.sin(s * 2) * (runW * 0.08 + walkW * 0.025 + stalkW * 0.015);
       const drop =
         restW * (parts.kind === 'harimau' ? -0.34 : -0.08) -
-        stalkW * 0.12 -
+        stalkW * (parts.kind === 'rubah' ? 0.14 : 0.12) +
+        pounceW * (parts.kind === 'rubah' ? 0.22 : 0) -
         grazeW * 0.05 -
-        feedW * 0.26 -
+        feedW * (parts.kind === 'rubah' ? 0.16 : 0.26) -
         collapsedW * 0.56;
       parts.body.position.y = baseBodyY + bob + drop;
       parts.body.rotation.x = collapsedW * 1.38;
     }
 
     if (parts.head) {
-      const baseHeadY = parts.kind === 'harimau' ? 1.12 : 1.62;
-      const baseHeadX = parts.kind === 'harimau' ? 0.82 : 0.72;
-      const feedTug = feedW * (Math.sin(t * 4.2) * 0.09 + Math.sin(t * 1.35) * 0.06);
+      const baseHeadY = parts.kind === 'harimau' ? 1.12 : parts.kind === 'rubah' ? 0.88 : 1.62;
+      const baseHeadX = parts.kind === 'harimau' ? 0.82 : parts.kind === 'rubah' ? 0.58 : 0.72;
+      const feedTug = feedW * (Math.sin(t * 4.8) * 0.08 + Math.sin(t * 1.5) * 0.05);
       const headDrop =
         parts.kind === 'rusa'
           ? -grazeW * 0.78 - restW * 0.1 - collapsedW * 1.05
-          : -restW * 0.28 - stalkW * 0.18 - feedW * 0.58 + feedTug;
+          : parts.kind === 'rubah'
+            ? -stalkW * 0.18 + pounceW * 0.16 - feedW * 0.44 + feedTug
+            : -restW * 0.28 - stalkW * 0.18 - feedW * 0.58 + feedTug;
       const nibble = grazeW * Math.sin(t * 5.2) * 0.06;
       parts.head.position.y = baseHeadY + headDrop + nibble;
       parts.head.position.x = baseHeadX + (parts.kind === 'rusa' ? grazeW * 0.18 : feedW * 0.14);
@@ -2060,7 +2063,7 @@ export function animateAnimalParts(
       parts.head.rotation.z =
         parts.kind === 'rusa'
           ? -grazeW * 0.55 + nibble - collapsedW * 0.45
-          : stalkW * 0.12 - feedW * 0.42 + feedTug;
+          : stalkW * 0.12 - feedW * 0.46 + feedTug;
     }
 
     if (parts.tail) {

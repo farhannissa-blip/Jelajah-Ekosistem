@@ -204,25 +204,55 @@ export function createKangarooRatModel(group: THREE.Group): KangarooRatRig {
   return { bodyGroup, headPivot, tailPivot, hindLegs, frontPaws };
 }
 
-export function animateKangarooRatRig(rig: KangarooRatRig, t: number, speedMult = 1): void {
-  const hopCycle = t * 5.6 * speedMult;
-  const sinH = Math.sin(hopCycle);
-  const air = Math.max(0, sinH);
+export interface DesertPoseHint {
+  walkWeight?: number;
+  runWeight?: number;
+  stalkWeight?: number;
+  grazeWeight?: number;
+  pounceWeight?: number;
+  feedWeight?: number;
+  collapsedWeight?: number;
+  headYaw?: number;
+}
 
-  // Springy bipedal kangaroo hop posture
-  rig.bodyGroup.position.y = 0.28 + air * 0.28;
-  rig.bodyGroup.rotation.z = 0.12 - Math.cos(hopCycle) * 0.22 * (0.4 + air * 0.6);
+export function animateKangarooRatRig(
+  rig: KangarooRatRig,
+  t: number,
+  speedMult = 1,
+  poseHint?: DesertPoseHint,
+): void {
+  const runW = THREE.MathUtils.clamp(poseHint?.runWeight ?? 0, 0, 1);
+  const grazeW = THREE.MathUtils.clamp(poseHint?.grazeWeight ?? 0, 0, 1);
+  const collapsedW = THREE.MathUtils.clamp(poseHint?.collapsedWeight ?? 0, 0, 1);
+  const moveW = THREE.MathUtils.clamp(
+    poseHint ? Math.max(poseHint.walkWeight ?? 0, runW) : 1,
+    0,
+    1,
+  ) * (1 - collapsedW);
+
+  const hopFreq = (runW > 0.4 ? 8.2 : 5.8) * speedMult;
+  const hopCycle = t * hopFreq;
+  const air = Math.max(0, Math.sin(hopCycle)) * moveW;
+  const hopHeight = runW > 0.4 ? 0.44 : 0.26;
+
+  // Authentic bipedal ricochet kangaroo-rat hop, or crouched seed-nibbling pause, or caught limp pose
+  rig.bodyGroup.position.y = 0.28 + air * hopHeight - grazeW * 0.06 - collapsedW * 0.14;
+  rig.bodyGroup.rotation.z =
+    0.12 - Math.cos(hopCycle) * (runW > 0.4 ? 0.34 : 0.22) * moveW - grazeW * 0.26;
+  rig.bodyGroup.rotation.x = collapsedW * 1.45;
 
   rig.hindLegs.forEach((leg) => {
-    leg.rotation.z = -0.35 + air * 0.95;
+    leg.rotation.z = -0.35 + air * (runW > 0.4 ? 1.15 : 0.92) + collapsedW * 0.45;
   });
   rig.frontPaws.forEach((paw, i) => {
-    paw.rotation.z = 0.72 + Math.sin(hopCycle * 2 + i) * 0.15;
+    const nibblePaw = grazeW * Math.sin(t * 11 + i * 1.6) * 0.35;
+    paw.rotation.z = 0.72 + Math.sin(hopCycle * 2 + i) * 0.15 * moveW + nibblePaw;
   });
-  rig.tailPivot.rotation.z = -0.18 + Math.cos(hopCycle) * 0.22;
-  rig.tailPivot.rotation.y = Math.sin(hopCycle * 0.5) * 0.14;
-  rig.headPivot.rotation.y = Math.sin(t * 2.2) * 0.18;
-  rig.headPivot.rotation.z = Math.sin(t * 7.5) * 0.05;
+  rig.tailPivot.rotation.z = -0.18 + Math.cos(hopCycle) * 0.28 * moveW + grazeW * 0.12;
+  rig.tailPivot.rotation.y = Math.sin(hopCycle * 0.5) * 0.18 * moveW;
+  rig.headPivot.rotation.y =
+    (poseHint?.headYaw ?? Math.sin(t * 2.2) * 0.18) * (1 - collapsedW * 0.9);
+  rig.headPivot.rotation.z = Math.sin(t * (grazeW > 0.3 ? 11.5 : 7.5)) * (grazeW > 0.3 ? 0.11 : 0.05) - grazeW * 0.24;
 }
 
 // ============================================================================
@@ -800,18 +830,53 @@ export function createFennecFoxModel(group: THREE.Group): FennecFoxRig {
   return { bodyGroup, headPivot, tailPivot, legs };
 }
 
-export function animateFennecFoxRig(rig: FennecFoxRig, t: number, speedMult = 1): void {
-  const s = t * 6.4 * speedMult;
-  rig.bodyGroup.position.y = 0.42 + Math.abs(Math.sin(s)) * 0.045;
-  rig.bodyGroup.rotation.z = Math.sin(s * 2) * 0.035;
-  // Crisp diagonal fox trot
-  const phases = [0, Math.PI, Math.PI, 0];
+export function animateFennecFoxRig(
+  rig: FennecFoxRig,
+  t: number,
+  speedMult = 1,
+  poseHint?: DesertPoseHint,
+): void {
+  const runW = THREE.MathUtils.clamp(poseHint?.runWeight ?? 0, 0, 1);
+  const stalkW = THREE.MathUtils.clamp(poseHint?.stalkWeight ?? 0, 0, 1);
+  const pounceW = THREE.MathUtils.clamp(poseHint?.pounceWeight ?? 0, 0, 1);
+  const feedW = THREE.MathUtils.clamp(poseHint?.feedWeight ?? poseHint?.grazeWeight ?? 0, 0, 1);
+  const collapsedW = THREE.MathUtils.clamp(poseHint?.collapsedWeight ?? 0, 0, 1);
+  const moveW = THREE.MathUtils.clamp(
+    poseHint ? Math.max(poseHint.walkWeight ?? 0, runW, stalkW) : 1,
+    0,
+    1,
+  ) * (1 - collapsedW);
+
+  const s = t * (runW > 0.4 ? 9.2 : stalkW > 0.4 ? 4.4 : 6.4) * speedMult;
+  const amp = (runW > 0.4 ? 0.76 : stalkW > 0.4 ? 0.34 : 0.52) * moveW;
+  const phases = runW > 0.4 ? [0, 0.45, Math.PI, Math.PI + 0.45] : [0, Math.PI, Math.PI, 0];
+
+  rig.bodyGroup.position.y =
+    0.42 +
+    Math.abs(Math.sin(s)) * (runW > 0.4 ? 0.095 : 0.045) * moveW -
+    stalkW * 0.11 +
+    pounceW * 0.24 -
+    feedW * 0.08 -
+    collapsedW * 0.06;
+  rig.bodyGroup.rotation.z =
+    Math.sin(s * 2) * (runW > 0.4 ? 0.09 : 0.035) * moveW +
+    pounceW * 0.34 -
+    feedW * 0.18 +
+    collapsedW * Math.sin(t * 14) * 0.16;
+  rig.bodyGroup.rotation.x = collapsedW * 0.85;
+
   rig.legs.forEach((leg, i) => {
-    leg.rotation.z = Math.sin(s + phases[i]) * 0.52;
+    const pouncePose = pounceW * (i < 2 ? -0.78 : 0.64);
+    const wriggle = collapsedW * Math.sin(t * 15 + i * 1.5) * 0.42;
+    leg.rotation.z = Math.sin(s + phases[i]) * amp + pouncePose + wriggle;
   });
-  rig.tailPivot.rotation.y = Math.sin(t * 3.8) * 0.24;
-  rig.tailPivot.rotation.z = Math.sin(s) * 0.08;
-  rig.headPivot.rotation.y = Math.sin(t * 2.1) * 0.26;
+
+  rig.tailPivot.rotation.y = Math.sin(t * (runW > 0.4 ? 6.5 : 3.8)) * (stalkW > 0.4 ? 0.12 : 0.26);
+  rig.tailPivot.rotation.z = Math.sin(s) * 0.08 * moveW + pounceW * 0.28 - stalkW * 0.12;
+
+  const chew = feedW * Math.sin(t * 7.2) * 0.12;
+  rig.headPivot.rotation.y = (poseHint?.headYaw ?? Math.sin(t * 2.1) * 0.26) * (1 - runW * 0.65);
+  rig.headPivot.rotation.z = -feedW * 0.64 + chew + stalkW * 0.08 - pounceW * 0.18;
 }
 
 // ============================================================================
@@ -903,30 +968,72 @@ export function createRattlesnakeModel(group: THREE.Group): RattlesnakeRig {
   return { headGroup, segments, rattleGroup, tongue };
 }
 
-export function animateRattlesnakeRig(rig: RattlesnakeRig, t: number, speedMult = 1): void {
-  const wave = t * 5.0 * speedMult;
-  const headZ = Math.sin(wave) * 0.11;
-  rig.headGroup.position.z = headZ;
-  rig.headGroup.position.y = 0.11 + Math.sin(wave * 0.6) * 0.025;
-  rig.headGroup.rotation.y = Math.cos(wave) * 0.22;
+export function animateRattlesnakeRig(
+  rig: RattlesnakeRig,
+  t: number,
+  speedMult = 1,
+  poseHint?: DesertPoseHint,
+): void {
+  const runW = THREE.MathUtils.clamp(poseHint?.runWeight ?? 0, 0, 1);
+  const stalkW = THREE.MathUtils.clamp(poseHint?.stalkWeight ?? 0, 0, 1);
+  const strikeW = THREE.MathUtils.clamp(poseHint?.pounceWeight ?? 0, 0, 1);
+  const feedW = THREE.MathUtils.clamp(poseHint?.feedWeight ?? 0, 0, 1);
+  const caughtW = THREE.MathUtils.clamp(poseHint?.collapsedWeight ?? 0, 0, 1);
+
+  const wave = t * (caughtW > 0.4 ? 11.5 : runW > 0.4 ? 7.6 : 5.0) * speedMult;
+  const coilAmt = Math.max(stalkW * 0.85, strikeW * 0.65);
+
+  // Coiled S-neck raises head high & lunges violently forward along +X during strike!
+  const strikeLungeX = strikeW * 0.46;
+  const headRaiseY = coilAmt * 0.28 + strikeW * 0.08 - feedW * 0.03;
+  rig.headGroup.position.x = 0.95 - coilAmt * 0.22 + strikeLungeX;
+  rig.headGroup.position.z =
+    Math.sin(wave) * (caughtW > 0.4 ? 0.24 : 0.11 * (1 - coilAmt * 0.6));
+  rig.headGroup.position.y = 0.11 + headRaiseY + Math.sin(wave * 0.6) * 0.025;
+  rig.headGroup.rotation.y = Math.cos(wave) * 0.22 * (1 - strikeW * 0.8) + (poseHint?.headYaw ?? 0);
+  rig.headGroup.rotation.z = stalkW * 0.26 - strikeW * 0.14 + feedW * Math.sin(t * 4.6) * 0.14;
 
   rig.segments.forEach((seg, idx) => {
     const s = idx / rig.segments.length;
-    const amp = 0.12 + Math.sin(s * Math.PI) * 0.18;
-    seg.position.z = Math.sin(wave - (idx + 1) * 0.52) * amp;
+    const baseX = 0.8 - idx * 0.135;
+    if (caughtW > 0.35) {
+      // Wriggling in eagle's talons
+      seg.position.x = baseX * 0.82;
+      seg.position.z = Math.sin(wave - idx * 0.72) * (0.18 + s * 0.26);
+      seg.position.y = Math.max(0.05, 0.08 - s * 0.36 + Math.cos(wave - idx * 0.55) * 0.08);
+    } else if (coilAmt > 0.15) {
+      // Dramatic S-shaped striking coil: tight back loops + raised anterior S-neck
+      const coilTheta = s * Math.PI * 2.55;
+      const coilR = 0.18 + s * 0.26;
+      const coilX = 0.22 + Math.cos(coilTheta) * coilR + (idx < 3 ? strikeLungeX * (1 - idx / 3) : 0);
+      const coilZ = Math.sin(coilTheta) * coilR;
+      const slitherZ = Math.sin(wave - (idx + 1) * 0.52) * (0.12 + Math.sin(s * Math.PI) * 0.18);
+      seg.position.x = THREE.MathUtils.lerp(baseX, coilX, coilAmt);
+      seg.position.z = THREE.MathUtils.lerp(slitherZ, coilZ, coilAmt);
+      const neckLift = idx < 4 ? (1 - idx / 4) * headRaiseY * 0.85 : 0;
+      seg.position.y = 0.065 + neckLift;
+    } else {
+      const amp = (0.12 + Math.sin(s * Math.PI) * 0.18) * (runW > 0.4 ? 1.25 : feedW > 0.4 ? 0.55 : 1.0);
+      seg.position.x = baseX;
+      seg.position.z = Math.sin(wave - (idx + 1) * 0.52) * amp;
+      seg.position.y = 0.062;
+    }
   });
 
-  // Tail rattle follows last segment and vibrates rapidly in warning bursts!
+  // Tail rattle follows last segment and buzzes furiously when stalking/striking!
   const lastSeg = rig.segments[rig.segments.length - 1];
-  const buzzBurst = Math.sin(t * 1.4) > 0.15 ? 1 : 0.2;
-  rig.rattleGroup.position.z = lastSeg.position.z + Math.sin(t * 58) * 0.018 * buzzBurst;
-  rig.rattleGroup.rotation.x = Math.sin(t * 64) * 0.24 * buzzBurst;
+  const buzzBurst = coilAmt > 0.2 || strikeW > 0.2 ? 1.6 : Math.sin(t * 1.4) > 0.15 ? 1 : 0.2;
+  rig.rattleGroup.position.x = lastSeg.position.x - 0.11;
+  rig.rattleGroup.position.y = lastSeg.position.y + coilAmt * 0.12;
+  rig.rattleGroup.position.z = lastSeg.position.z + Math.sin(t * 68) * 0.022 * buzzBurst;
+  rig.rattleGroup.rotation.x = Math.sin(t * 72) * 0.32 * buzzBurst;
 
-  // Intermittent forked tongue flick
-  const flick = (t * 1.1) % 2.8;
+  // Intermittent forked tongue flick (faster when stalking)
+  const flickPeriod = coilAmt > 0.2 ? 1.15 : 2.8;
+  const flick = (t * 1.1) % flickPeriod;
   rig.tongue.visible = flick < 0.36;
   if (rig.tongue.visible) {
-    rig.tongue.scale.x = 0.4 + Math.sin((flick / 0.36) * Math.PI) * 0.8;
+    rig.tongue.scale.x = 0.4 + Math.sin((flick / 0.36) * Math.PI) * 0.85;
   }
 }
 
