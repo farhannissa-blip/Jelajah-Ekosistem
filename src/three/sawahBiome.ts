@@ -2025,6 +2025,7 @@ const _sawahZenithTarget = new THREE.Color();
 const _sawahMidTarget = new THREE.Color();
 const _sawahHorizonTarget = new THREE.Color();
 const _sawahSunTarget = new THREE.Color();
+const _sawahTargetColor = new THREE.Color();
 
 export function updateSawahBiome(
   rig: SawahBiomeRig,
@@ -2110,10 +2111,22 @@ export function updateSawahBiome(
   );
 
   // Terraced rice & stream-bank reeds respond dynamically to ecological balance modes
-  const targetBgScaleY = stressed ? 0.16 : noConsumer1 ? 1.28 : noPredator1 ? 0.58 : 1.0;
-  const nextBgY = THREE.MathUtils.damp(rig.bgRiceBladeMesh.scale.y, targetBgScaleY, 2.4, dt);
+  const targetBgScaleY = stressed ? 0.16 : noConsumer1 ? 1.28 : noPredator1 ? 0.42 : 1.0;
+  const nextBgY = THREE.MathUtils.damp(rig.bgRiceBladeMesh.scale.y, targetBgScaleY, noPredator1 ? 3.8 : 2.4, dt);
   rig.bgRiceBladeMesh.scale.set(1, nextBgY, 1);
   rig.bgRicePanicleMesh.scale.set(1, nextBgY, 1);
+
+  // Smoothly shift terraced rice foliage from lush green to parched brown-gold during rat plague (gagal panen) or drought
+  const bgBladeMat = rig.bgRiceBladeMesh.material as THREE.MeshStandardMaterial;
+  const bgPanicleMat = rig.bgRicePanicleMesh.material as THREE.MeshStandardMaterial;
+  const targetBladeHex = stressed ? 0x9c824e : noPredator1 ? 0xb58e49 : 0xffffff;
+  const targetPanicleHex = stressed ? 0x8f7443 : noPredator1 ? 0x9e7a3b : 0xffffff;
+  const colAlpha = 1 - Math.exp(-(noPredator1 ? 3.6 : 2.6) * dt);
+  _sawahTargetColor.setHex(targetBladeHex);
+  bgBladeMat.color.lerp(_sawahTargetColor, colAlpha);
+  _sawahTargetColor.setHex(targetPanicleHex);
+  bgPanicleMat.color.lerp(_sawahTargetColor, colAlpha);
+
   rig.bankReedMesh.scale.set(
     1,
     THREE.MathUtils.damp(rig.bankReedMesh.scale.y, stressed ? 0.25 : noConsumer1 ? 1.24 : 1.0, 2.4, dt),

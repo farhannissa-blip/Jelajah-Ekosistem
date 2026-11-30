@@ -373,8 +373,8 @@ export class SawahFoodChainSystem {
         rand,
         state: 'patrolling',
         stateTimer: 2.5 + rand() * 2.5,
-        // Stagger first snake hunt early (~2.8s) so user sees python preying on rat promptly!
-        huntCooldown: speciesIndex === 0 ? 2.6 : 10.5 + speciesIndex * 4.5,
+        // Stagger initial snake hunts naturally so pythons patrol calmly before stalking
+        huntCooldown: speciesIndex === 0 ? 7.5 : 22.0 + speciesIndex * 11.0,
         destX: dest.x,
         destZ: dest.z,
         currentSpeed: 1.38,
@@ -418,8 +418,8 @@ export class SawahFoodChainSystem {
         rand,
         state: 'soaring',
         stateTimer: 4.0,
-        // First eagle swoop triggers ~6.5s in so all 3 food-chain dramas unfold seamlessly!
-        huntCooldown: speciesIndex === 0 ? 6.2 : 16.5,
+        // Stagger eagle swoops so raptors soar gracefully over the terraces between hunts
+        huntCooldown: speciesIndex === 0 ? 12.5 : 28.0 + speciesIndex * 10.0,
         posY: soarAltitude,
         velX: 0,
         velY: 0,
@@ -571,12 +571,13 @@ export class SawahFoodChainSystem {
     const desiredScale = actor.active
       ? actor.baseScale * rat.captureScaleMult * rat.respawnFade
       : 0.0001;
-    actor.currentScale = THREE.MathUtils.damp(
-      actor.currentScale,
-      desiredScale,
-      rat.state === 'captured_by_snake' ? 10.0 : 5.0,
-      dt,
-    );
+    const scaleDampRate =
+      rat.state === 'captured_by_snake'
+        ? 10.0
+        : noPredator1 && actor.active
+          ? 9.2
+          : 5.0;
+    actor.currentScale = THREE.MathUtils.damp(actor.currentScale, desiredScale, scaleDampRate, dt);
     actor.group.visible = actor.currentScale > 0.015;
     if (!actor.active && !actor.group.visible) {
       // Cleanly detach from any captor if disturbance hid rats
@@ -675,33 +676,38 @@ export class SawahFoodChainSystem {
 
     if (rat.state === 'seeking_padi') {
       targetMove = 1;
-      targetRun = noPredator1 || surgeSpeedBoost > 1.1 ? 0.65 : 0.15;
+      targetRun = noPredator1 || surgeSpeedBoost > 1.1 ? 0.85 : 0.15;
 
       // Pick a healthy reachable rice clump if we don't have one
       if (!rat.targetProducer || !rat.targetProducer.active || noProducers) {
         const prods = noProducers ? [] : this.getReachableProducers();
         if (prods.length > 0) {
-          // Pick one of the closer rice clumps with slight randomness
+          // During rat explosion, bias toward prominent foreground paddy plots so swarm is clearly visible
           let bestProd = prods[Math.floor(rat.rand() * prods.length)];
           let bestScore = 1e9;
-          for (let k = 0; k < Math.min(6, prods.length); k++) {
+          const samples = noPredator1 ? Math.min(10, prods.length) : Math.min(6, prods.length);
+          for (let k = 0; k < samples; k++) {
             const cand = prods[Math.floor(rat.rand() * prods.length)];
-            const d = Math.hypot(cand.x - actor.posX, cand.z - actor.posZ);
-            if (d < bestScore) {
-              bestScore = d;
+            let score = Math.hypot(cand.x - actor.posX, cand.z - actor.posZ);
+            if (noPredator1) {
+              // Favor visible foreground & mid-terrace plots around (0, 3.8)
+              score += Math.hypot(cand.x, cand.z - 3.8) * 0.65;
+            }
+            if (score < bestScore) {
+              bestScore = score;
               bestProd = cand;
             }
           }
           rat.targetProducer = bestProd;
           const approachAng = Math.atan2(actor.posZ - bestProd.z, actor.posX - bestProd.x) + (rat.rand() - 0.5) * 0.9;
           const clamped = clampToSawahLand(
-            bestProd.x + Math.cos(approachAng) * 0.68,
-            bestProd.z + Math.sin(approachAng) * 0.68,
+            bestProd.x + Math.cos(approachAng) * (noPredator1 ? 0.52 : 0.68),
+            bestProd.z + Math.sin(approachAng) * (noPredator1 ? 0.52 : 0.68),
           );
           rat.destX = clamped.x;
           rat.destZ = clamped.z;
           rat.eatFaceYaw = Math.atan2(-(bestProd.z - clamped.z), bestProd.x - clamped.x);
-          rat.stateTimer = 8.0;
+          rat.stateTimer = noPredator1 ? 5.5 : 8.0;
         } else {
           // No producers available -> wander searching
           const pt = pickGoodSawahPoint(rat.rand, true);
@@ -713,17 +719,17 @@ export class SawahFoodChainSystem {
       }
 
       const distToDest = Math.hypot(rat.destX - actor.posX, rat.destZ - actor.posZ);
-      if (distToDest < 0.32 && rat.targetProducer && !noProducers) {
+      if (distToDest < 0.38 && rat.targetProducer && !noProducers) {
         rat.state = 'eating_padi';
-        rat.stateTimer = noPredator1 ? 6.5 + rat.rand() * 3.0 : 4.2 + rat.rand() * 3.2;
+        rat.stateTimer = noPredator1 ? 4.2 + rat.rand() * 2.8 : 5.5 + rat.rand() * 3.5;
         rat.eatFaceYaw = Math.atan2(
           -(rat.targetProducer.z - actor.posZ),
           rat.targetProducer.x - actor.posX,
         );
       } else if (rat.stateTimer <= 0) {
         rat.targetProducer = null;
-        rat.state = 'sniff_pause';
-        rat.stateTimer = 1.6 + rat.rand() * 1.4;
+        rat.state = noPredator1 ? 'seeking_padi' : 'sniff_pause';
+        rat.stateTimer = noPredator1 ? 5.0 : 3.5 + rat.rand() * 3.0;
       }
     } else if (rat.state === 'eating_padi') {
       if (noProducers || !rat.targetProducer || !rat.targetProducer.active) {
@@ -739,15 +745,17 @@ export class SawahFoodChainSystem {
         const yawDiff = wrapAngle(rat.eatFaceYaw - actor.headingY);
         actor.headingY += yawDiff * Math.min(1, 7.5 * dt);
 
-        // Live physical feedback: additive stalk nibble rustle on top of morning breeze!
-        const nibbleShake = Math.sin(t * 16.5 + rat.index * 2.1) * 0.068 * rat.eatBlend;
-        const nibbleTilt = Math.cos(t * 11.2 + rat.index) * 0.038 * rat.eatBlend;
+        // Live physical feedback: additive stalk nibble rustle (more frantic during rat plague!)
+        const frenzyMult = noPredator1 ? 1.65 : 1.0;
+        const nibbleShake = Math.sin(t * (noPredator1 ? 21.0 : 16.5) + rat.index * 2.1) * 0.068 * frenzyMult * rat.eatBlend;
+        const nibbleTilt = Math.cos(t * 12.4 + rat.index) * 0.042 * frenzyMult * rat.eatBlend;
         rat.targetProducer.mesh.rotation.z += nibbleShake;
         rat.targetProducer.mesh.rotation.x += nibbleTilt;
 
-        // Occasional tiny golden rice-grain flecks fluttering from the chewed panicles
-        if (this.crumbSpawnTimer <= 0 && rat.eatBlend > 0.7 && rat.rand() < 0.22) {
-          this.crumbSpawnTimer = 0.24;
+        // Golden rice-grain & shredded-leaf flecks fluttering from chewed panicles
+        const crumbChance = noPredator1 ? 0.55 : 0.22;
+        if (this.crumbSpawnTimer <= 0 && rat.eatBlend > 0.65 && rat.rand() < crumbChance) {
+          this.crumbSpawnTimer = noPredator1 ? 0.08 : 0.24;
           const snoutX = actor.posX + Math.cos(actor.headingY) * 0.34;
           const snoutZ = actor.posZ - Math.sin(actor.headingY) * 0.34;
           const snoutY = groundHeightAt('sawah', snoutX, snoutZ) + 0.24;
@@ -756,8 +764,8 @@ export class SawahFoodChainSystem {
 
         if (rat.stateTimer <= 0) {
           rat.targetProducer = null;
-          rat.state = 'sniff_pause';
-          rat.stateTimer = 1.5 + rat.rand() * 1.6;
+          rat.state = noPredator1 ? 'seeking_padi' : 'sniff_pause';
+          rat.stateTimer = noPredator1 ? 4.5 : 3.8 + rat.rand() * 3.2;
         }
       }
     } else if (rat.state === 'sniff_pause') {
@@ -765,16 +773,16 @@ export class SawahFoodChainSystem {
       targetRun = 0;
       targetEat = 0;
       if (rat.stateTimer <= 0) {
-        if (!noProducers && rat.rand() < 0.72) {
+        if (!noProducers && rat.rand() < (noPredator1 ? 0.85 : 0.38)) {
           rat.state = 'seeking_padi';
           rat.targetProducer = null;
-          rat.stateTimer = 7.0;
+          rat.stateTimer = 7.5;
         } else {
           const pt = pickGoodSawahPoint(rat.rand, rat.index < 5);
           rat.destX = pt.x;
           rat.destZ = pt.z;
           rat.state = 'scurrying';
-          rat.stateTimer = 2.6 + rat.rand() * 2.4;
+          rat.stateTimer = noPredator1 ? 2.6 + rat.rand() * 2.0 : 5.2 + rat.rand() * 4.0;
         }
       }
     } else if (rat.state === 'scurrying') {
@@ -782,9 +790,9 @@ export class SawahFoodChainSystem {
       targetRun = rat.rand() < 0.35 || noPredator1 ? 1 : 0;
       const dist = Math.hypot(rat.destX - actor.posX, rat.destZ - actor.posZ);
       if (dist < 0.45 || rat.stateTimer <= 0) {
-        rat.state = !noProducers && rat.rand() < 0.65 ? 'seeking_padi' : 'sniff_pause';
+        rat.state = !noProducers && rat.rand() < (noPredator1 ? 0.82 : 0.36) ? 'seeking_padi' : 'sniff_pause';
         rat.targetProducer = null;
-        rat.stateTimer = rat.state === 'sniff_pause' ? 1.6 + rat.rand() * 1.5 : 7.0;
+        rat.stateTimer = rat.state === 'sniff_pause' ? (noPredator1 ? 1.4 : 3.6 + rat.rand() * 3.0) : 7.5;
       }
     } else if (rat.state === 'fleeing') {
       targetMove = 1;
@@ -1035,7 +1043,7 @@ export class SawahFoodChainSystem {
       if (snake.stateTimer >= 1.7) {
         snake.respawnFade = 1;
         snake.state = 'patrolling';
-        snake.huntCooldown = 7.5 + snake.rand() * 5.0;
+        snake.huntCooldown = 18.0 + snake.rand() * 10.0;
       }
       return;
     }
@@ -1093,8 +1101,8 @@ export class SawahFoodChainSystem {
       ) {
         snake.targetRat = null;
         snake.state = 'patrolling';
-        snake.huntCooldown = 5.5;
-        snake.stateTimer = 4.0;
+        snake.huntCooldown = 12.0 + snake.rand() * 6.0;
+        snake.stateTimer = 5.5;
         this.deformSnakeAlongTrail(snake, t, scale, invScale, 0.08, 1.0);
         return;
       }
@@ -1175,7 +1183,7 @@ export class SawahFoodChainSystem {
         } else {
           snake.targetRat = null;
           snake.state = 'patrolling';
-          snake.huntCooldown = 5.0;
+          snake.huntCooldown = 12.0 + snake.rand() * 5.0;
         }
       }
     } else if (snake.state === 'constricting') {
@@ -1213,10 +1221,10 @@ export class SawahFoodChainSystem {
           snake.capturedRat = null;
         }
         snake.state = 'post_meal_rest';
-        snake.stateTimer = 2.4;
+        snake.stateTimer = 5.5;
       }
     } else if (snake.state === 'post_meal_rest') {
-      const u = 1 - THREE.MathUtils.clamp(snake.stateTimer / 2.4, 0, 1);
+      const u = 1 - THREE.MathUtils.clamp(snake.stateTimer / 5.5, 0, 1);
       // Calm resting coil with settling digestion bulge before uncoiling to patrol
       const bulgeS = THREE.MathUtils.lerp(0.28, 0.36, u);
       const bulgeAmp = (1 - u) * 0.26;
@@ -1231,8 +1239,8 @@ export class SawahFoodChainSystem {
         snake.destX = pt.x;
         snake.destZ = pt.z;
         snake.state = 'patrolling';
-        snake.stateTimer = 5.5;
-        snake.huntCooldown = 11.5 + snake.rand() * 5.0;
+        snake.stateTimer = 7.5;
+        snake.huntCooldown = 26.0 + snake.rand() * 14.0;
       }
     }
   }
@@ -1644,7 +1652,7 @@ export class SawahFoodChainSystem {
       if (noPrey || !sn || !sn.actor.active || sn.state !== 'patrolling' || sn.eagleCaptor) {
         eagle.targetSnake = null;
         eagle.state = 'soaring';
-        eagle.huntCooldown = 4.0;
+        eagle.huntCooldown = 10.0 + eagle.rand() * 4.5;
       } else {
         // Position ~9.8m away from the snake on an elevated stoop approach corridor
         const approachAng = Math.atan2(actor.posZ - sn.actor.posZ, actor.posX - sn.actor.posX);
@@ -1684,7 +1692,7 @@ export class SawahFoodChainSystem {
       if (noPrey || !sn || !sn.actor.active || (sn.state !== 'patrolling' && sn.state !== 'stalking_rat')) {
         eagle.targetSnake = null;
         eagle.state = 'soaring';
-        eagle.huntCooldown = 4.5;
+        eagle.huntCooldown = 10.5 + eagle.rand() * 4.5;
       } else {
         const rawU = THREE.MathUtils.clamp(eagle.stateTimer / eagle.diveDur, 0, 1);
         // Accelerating raptor stoop easing gently into the talon snatch flare
@@ -1786,7 +1794,7 @@ export class SawahFoodChainSystem {
         eagle.targetSnake = null;
         eagle.state = 'soaring';
         eagle.stateTimer = 0;
-        eagle.huntCooldown = 14.5 + eagle.rand() * 5.0;
+        eagle.huntCooldown = 30.0 + eagle.rand() * 15.0;
       }
     }
 

@@ -328,7 +328,7 @@ export class RainforestWildlifeSystem {
     active: false,
     phase: 'stalk',
     timer: 0,
-    cooldown: 4.5, // Brief calm view of separated river territories before the first natural hunt begins
+    cooldown: 10.0, // Natural calm territorial period across the river before the first hunt begins
     endingStyle: 0,
     tiger: null,
     deer: null,
@@ -1102,7 +1102,7 @@ export class RainforestWildlifeSystem {
       bestTiger.destZ = bestDeer.actor.posZ;
       bestTiger.chaseTarget = bestDeer;
     } else {
-      c.cooldown = 2.0;
+      c.cooldown = 5.0;
     }
   }
 
@@ -1164,8 +1164,8 @@ export class RainforestWildlifeSystem {
     c.active = false;
     c.tiger = null;
     c.deer = null;
-    // Calm territorial interval across the water before the next hunt begins
-    c.cooldown = randRange(this.coordRand, 14.0, 22.0);
+    // Long, natural territorial interval across the water before the next hunt begins
+    c.cooldown = randRange(this.coordRand, 28.0, 44.0);
   }
 
   private pickDeerEscapeDestination(deer: DeerBrain, pursuer: TigerBrain): void {

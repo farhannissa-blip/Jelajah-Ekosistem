@@ -1985,7 +1985,7 @@ export function animateAnimalParts(
     return;
   }
   if (parts.jackrabbitRig) {
-    animateJackrabbitRig(parts.jackrabbitRig, t, speedMult);
+    animateJackrabbitRig(parts.jackrabbitRig, t, speedMult, poseHint);
     return;
   }
   if (parts.desertLizardRig) {
@@ -2001,7 +2001,7 @@ export function animateAnimalParts(
     return;
   }
   if (parts.coyoteRig) {
-    animateCoyoteRig(parts.coyoteRig, t, speedMult);
+    animateCoyoteRig(parts.coyoteRig, t, speedMult, poseHint);
     return;
   }
 

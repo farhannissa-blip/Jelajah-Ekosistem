@@ -530,21 +530,45 @@ export function createJackrabbitModel(group: THREE.Group): JackrabbitRig {
   return { bodyGroup, headPivot, earL, earR, frontLegs, hindLegs };
 }
 
-export function animateJackrabbitRig(rig: JackrabbitRig, t: number, speedMult = 1): void {
-  const bound = t * 5.2 * speedMult;
-  const air = Math.max(0, Math.sin(bound));
-  rig.bodyGroup.position.y = 0.36 + air * 0.24;
-  rig.bodyGroup.rotation.z = Math.cos(bound) * 0.2;
+export function animateJackrabbitRig(
+  rig: JackrabbitRig,
+  t: number,
+  speedMult = 1,
+  poseHint?: DesertPoseHint,
+): void {
+  const runW = THREE.MathUtils.clamp(poseHint?.runWeight ?? 0, 0, 1);
+  const grazeW = THREE.MathUtils.clamp(poseHint?.grazeWeight ?? 0, 0, 1);
+  const collapsedW = THREE.MathUtils.clamp(poseHint?.collapsedWeight ?? 0, 0, 1);
+  const moveW =
+    THREE.MathUtils.clamp(poseHint ? Math.max(poseHint.walkWeight ?? 0, runW) : 1, 0, 1) *
+    (1 - collapsedW);
+
+  const bound = t * (runW > 0.4 ? 8.2 : 5.2) * speedMult;
+  const air = Math.max(0, Math.sin(bound)) * moveW;
+  const hopH = runW > 0.4 ? 0.38 : 0.24;
+
+  rig.bodyGroup.position.y = 0.36 + air * hopH - grazeW * 0.09 - collapsedW * 0.16;
+  rig.bodyGroup.rotation.z =
+    Math.cos(bound) * (runW > 0.4 ? 0.32 : 0.2) * moveW - grazeW * 0.24;
+  rig.bodyGroup.rotation.x = collapsedW * 1.38;
 
   rig.frontLegs.forEach((fl, i) => {
-    fl.rotation.z = Math.sin(bound + 0.5 + i * 0.2) * 0.55;
+    fl.rotation.z =
+      Math.sin(bound + 0.5 + i * 0.2) * (runW > 0.4 ? 0.82 : 0.55) * moveW +
+      collapsedW * (0.4 + Math.sin(t * 14 + i) * 0.22);
   });
   rig.hindLegs.forEach((hl, i) => {
-    hl.rotation.z = -Math.sin(bound - 0.4 + i * 0.15) * 0.65;
+    hl.rotation.z =
+      -Math.sin(bound - 0.4 + i * 0.15) * (runW > 0.4 ? 0.92 : 0.65) * moveW -
+      collapsedW * (0.35 + Math.sin(t * 14 + i) * 0.25);
   });
-  rig.earL.rotation.z = 0.24 + Math.sin(bound) * 0.14;
-  rig.earR.rotation.z = 0.24 + Math.sin(bound + 0.3) * 0.14;
-  rig.headPivot.rotation.y = Math.sin(t * 1.8) * 0.18;
+  // Sweep long ears back aerodynamically when sprinting from coyote/eagle!
+  const earSweep = runW * 0.42 + collapsedW * 0.55;
+  rig.earL.rotation.z = 0.24 + earSweep + Math.sin(bound) * 0.14 * moveW;
+  rig.earR.rotation.z = 0.24 + earSweep + Math.sin(bound + 0.3) * 0.14 * moveW;
+  rig.headPivot.rotation.y =
+    (poseHint?.headYaw ?? Math.sin(t * 1.8) * 0.18) * (1 - collapsedW * 0.9);
+  rig.headPivot.rotation.z = -grazeW * 0.36 + grazeW * Math.sin(t * 10.5) * 0.09;
 }
 
 // ============================================================================
@@ -1193,15 +1217,49 @@ export function createCoyoteModel(group: THREE.Group): CoyoteRig {
   return { bodyGroup, headPivot, tailPivot, legs };
 }
 
-export function animateCoyoteRig(rig: CoyoteRig, t: number, speedMult = 1): void {
-  const s = t * 5.6 * speedMult;
-  rig.bodyGroup.position.y = 0.72 + Math.abs(Math.sin(s)) * 0.065;
-  rig.bodyGroup.rotation.z = Math.sin(s * 2) * 0.04;
-  const phases = [0, Math.PI, Math.PI * 1.12, 0.12];
+export function animateCoyoteRig(
+  rig: CoyoteRig,
+  t: number,
+  speedMult = 1,
+  poseHint?: DesertPoseHint,
+): void {
+  const runW = THREE.MathUtils.clamp(poseHint?.runWeight ?? 0, 0, 1);
+  const stalkW = THREE.MathUtils.clamp(poseHint?.stalkWeight ?? 0, 0, 1);
+  const pounceW = THREE.MathUtils.clamp(poseHint?.pounceWeight ?? 0, 0, 1);
+  const feedW = THREE.MathUtils.clamp(poseHint?.feedWeight ?? poseHint?.grazeWeight ?? 0, 0, 1);
+  const moveW = THREE.MathUtils.clamp(
+    poseHint ? Math.max(poseHint.walkWeight ?? 0, runW, stalkW) : 1,
+    0,
+    1,
+  );
+
+  const s = t * (runW > 0.4 ? 9.4 : stalkW > 0.4 ? 4.2 : 5.6) * speedMult;
+  const amp = (runW > 0.4 ? 0.82 : stalkW > 0.4 ? 0.34 : 0.56) * moveW;
+  // Rotary desert canid gallop vs stealth trot
+  const phases = runW > 0.4 ? [0, 0.48, Math.PI, Math.PI + 0.48] : [0, Math.PI, Math.PI * 1.12, 0.12];
+
+  rig.bodyGroup.position.y =
+    0.72 +
+    Math.abs(Math.sin(s)) * (runW > 0.4 ? 0.11 : 0.065) * moveW -
+    stalkW * 0.16 +
+    pounceW * 0.26 -
+    feedW * 0.12;
+  rig.bodyGroup.rotation.z =
+    Math.sin(s * 2) * (runW > 0.4 ? 0.1 : 0.04) * moveW +
+    pounceW * 0.32 -
+    feedW * 0.22;
+
   rig.legs.forEach((leg, i) => {
-    leg.rotation.z = Math.sin(s + phases[i]) * 0.56;
+    const pouncePose = pounceW * (i < 2 ? -0.82 : 0.64);
+    const feedBrace = feedW * (i < 2 ? -0.18 : 0.14);
+    leg.rotation.z = Math.sin(s + phases[i]) * amp + pouncePose + feedBrace;
   });
-  rig.tailPivot.rotation.y = Math.sin(t * 2.8) * 0.2;
-  rig.tailPivot.rotation.z = Math.sin(s) * 0.08;
-  rig.headPivot.rotation.y = Math.sin(t * 1.6) * 0.22;
+
+  rig.tailPivot.rotation.y = Math.sin(t * (runW > 0.4 ? 5.8 : 2.8)) * (stalkW > 0.4 ? 0.1 : 0.22);
+  rig.tailPivot.rotation.z = Math.sin(s) * 0.08 * moveW + pounceW * 0.28 - stalkW * 0.14;
+
+  const chew = feedW * Math.sin(t * 6.4) * 0.13;
+  rig.headPivot.rotation.y =
+    (poseHint?.headYaw ?? Math.sin(t * 1.6) * 0.22) * (1 - runW * 0.7 - stalkW * 0.65);
+  rig.headPivot.rotation.z = -feedW * 0.78 + chew - stalkW * 0.12 - pounceW * 0.16;
 }

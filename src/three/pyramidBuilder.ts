@@ -389,8 +389,10 @@ export function updateInteractiveFoodPyramid(
   const exp = currentExplodeRef.value;
 
   rig.tiers.forEach((tier) => {
-    const targetY = tier.baseY + tier.explodeOffset * exp;
+    const idleFloat = Math.sin(t * 1.25 + tier.tierNumber * 0.95) * (0.045 + exp * 0.035);
+    const targetY = tier.baseY + tier.explodeOffset * exp + idleFloat;
     tier.group.position.y = targetY;
+    tier.group.rotation.y = Math.sin(t * 0.42 + tier.tierNumber * 1.15) * 0.032;
 
     tier.actors.forEach((actor) => {
       const a = actor.phase + t * actor.orbitSpeed;
@@ -424,5 +426,7 @@ export function updateInteractiveFoodPyramid(
     orb.mesh.scale.setScalar(s);
   });
 
-  rig.sunGroup.rotation.y = t * 0.25;
+  rig.sunGroup.position.y = 9.2 + Math.sin(t * 1.15) * 0.24;
+  rig.sunGroup.rotation.y = t * 0.28;
+  rig.sunGroup.rotation.z = Math.sin(t * 0.65) * 0.08;
 }

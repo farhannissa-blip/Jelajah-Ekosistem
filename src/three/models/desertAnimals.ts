@@ -468,10 +468,12 @@ function getCamelEyeTexture(): THREE.CanvasTexture | null {
 // ============================================================================
 
 export interface EagleFlightHint {
-  swoopWeight?: number; // 0 = thermal soar, 1 = tucked stooping dive
-  flapBoost?: number;   // > 0 forces active strong wingbeats (e.g. climbing with prey)
-  talonExtend?: number; // 0 = tucked rearward in flight, 1 = swung forward & down clutching prey
-  headPitch?: number;   // downward raptor lock-on angle
+  swoopWeight?: number;   // 0 = thermal soar, 1 = tucked stooping dive
+  flapBoost?: number;     // > 0 forces active strong wingbeats (e.g. climbing with prey)
+  talonExtend?: number;   // 0 = tucked rearward in flight, 1 = swung forward & down clutching prey
+  headPitch?: number;     // downward raptor lock-on angle
+  perchedWeight?: number; // 0 = airborne, 1 = standing upright on ground/carcass with wings folded
+  feedWeight?: number;    // 0 = upright alert, 1 = bowing forward pecking & tearing at leftover prey
 }
 
 export interface DesertEagleRig {
@@ -916,6 +918,9 @@ export function animateDesertEagleRig(
   const swoop = hint?.swoopWeight ?? 0;
   const flapBoost = hint?.flapBoost ?? 0;
   const talonExtend = hint?.talonExtend ?? 0;
+  const perched = THREE.MathUtils.clamp(hint?.perchedWeight ?? 0, 0, 1);
+  const feed = THREE.MathUtils.clamp(hint?.feedWeight ?? 0, 0, 1);
+  const airW = 1 - perched;
 
   // Natural thermal soaring cycle: ~5.5s serene dihedral glide followed by ~3.2s strong rhythmic wingbeats
   const cycle = (t * 0.55) % 8.7;
@@ -924,8 +929,8 @@ export function animateDesertEagleRig(
     const u = (cycle - 5.2) / 3.2;
     flapWeight = Math.sin(u * Math.PI);
   }
-  // Override with strong wingbeats when climbing with prey, or tucked swept glide when diving!
-  flapWeight = THREE.MathUtils.clamp(flapWeight * (1 - swoop * 0.85) + flapBoost, 0, 1.35);
+  // Override with strong wingbeats when climbing with prey, or tucked swept glide when diving; silence when perched!
+  flapWeight = THREE.MathUtils.clamp(flapWeight * (1 - swoop * 0.85) + flapBoost, 0, 1.35) * airW;
 
   const flapPhase = t * (5.4 + flapBoost * 1.4) * speedMult;
   const beatInner = Math.sin(flapPhase) * 0.44 * flapWeight;
@@ -933,41 +938,57 @@ export function animateDesertEagleRig(
   const beatOuter = Math.sin(flapPhase - 0.78) * 0.42 * flapWeight;
 
   // Dihedral soaring hold + subtle thermal wingtip flex; tucked angled sweep during predatory stoop
-  const glideDihedral = 0.08 + Math.sin(t * 1.1) * 0.035 + swoop * 0.24;
-  const glideTipFlex = 0.06 + Math.sin(t * 1.65) * 0.03 - swoop * 0.42;
-  const wingSweepY = swoop * 0.44;
+  const glideDihedral = (0.08 + Math.sin(t * 1.1) * 0.035 + swoop * 0.24) * airW;
+  const glideTipFlex = (0.06 + Math.sin(t * 1.65) * 0.03 - swoop * 0.42) * airW;
+  const wingSweepY = swoop * 0.44 * airW;
 
-  // Right wing (+Z): positive X rotation tilts wing downward; Left wing (-Z): negative X rotation tilts wing downward
-  rig.rightWingInner.rotation.x = -(glideDihedral + beatInner);
-  rig.rightWingInner.rotation.y = -wingSweepY;
-  rig.rightWingOuter.rotation.x = -(glideTipFlex + beatOuter);
-  rig.rightWingOuter.rotation.y = -wingSweepY * 0.65;
+  // Folded raptor wings when standing on ground beside carcass + subtle protective wing-mantle balance twitch
+  const mantlePulse = feed * Math.max(0, Math.sin(t * 2.8)) * 0.16;
+  const perchedSweepY = perched * (1.16 - mantlePulse);
+  const perchedDroopX = perched * (0.28 - mantlePulse * 0.35);
+  const perchedOuterSweepY = perched * (0.34 - mantlePulse * 0.25);
 
-  rig.leftWingInner.rotation.x = glideDihedral + beatInner;
-  rig.leftWingInner.rotation.y = wingSweepY;
-  rig.leftWingOuter.rotation.x = glideTipFlex + beatOuter;
-  rig.leftWingOuter.rotation.y = wingSweepY * 0.65;
+  // Right wing (+Z): positive X rotation tilts wing downward; negative Y sweeps wing back along -X
+  rig.rightWingInner.rotation.x = -(glideDihedral + beatInner) + perchedDroopX;
+  rig.rightWingInner.rotation.y = -(wingSweepY + perchedSweepY);
+  rig.rightWingOuter.rotation.x = -(glideTipFlex + beatOuter) + perched * 0.12;
+  rig.rightWingOuter.rotation.y = -(wingSweepY * 0.65 + perchedOuterSweepY);
 
-  // Body subtle lift reaction on downstroke
-  rig.bodyGroup.position.y = -beatInner * 0.14;
-  rig.bodyGroup.rotation.z = -beatInner * 0.07;
+  // Left wing (-Z): mirror symmetry
+  rig.leftWingInner.rotation.x = glideDihedral + beatInner - perchedDroopX;
+  rig.leftWingInner.rotation.y = wingSweepY + perchedSweepY;
+  rig.leftWingOuter.rotation.x = glideTipFlex + beatOuter - perched * 0.12;
+  rig.leftWingOuter.rotation.y = wingSweepY * 0.65 + perchedOuterSweepY;
 
-  // Tail stabilizes pitch & spreads wider when flaring/carrying prey
-  rig.tailPivot.rotation.z = 0.05 + beatInner * 0.16 - talonExtend * 0.22;
-  const tailSpread = 1.0 + (1 - flapWeight * 0.5) * 0.14 + talonExtend * 0.22;
+  // Sharp raptor pecking & upward tearing cadence when scavenging leftover carcass
+  const peckWave = Math.sin(t * 5.2);
+  const peckDip = feed * (0.52 + Math.max(0, peckWave) * 0.34);
+  const tearJerk = feed * Math.max(0, -peckWave) * 0.14;
+
+  // Body subtle lift reaction in flight vs upright grounded stance bowing forward to peck
+  rig.bodyGroup.position.y = -beatInner * 0.14 * airW - peckDip * 0.14;
+  rig.bodyGroup.rotation.z = -beatInner * 0.07 * airW + perched * 0.34 - peckDip * 0.72 + tearJerk;
+
+  // Tail stabilizes pitch in flight & lowers cleanly as counterbalance when standing on ground
+  rig.tailPivot.rotation.z = (0.05 + beatInner * 0.16 - talonExtend * 0.22) * airW - perched * 0.24 + peckDip * 0.22;
+  const tailSpread = 1.0 + ((1 - flapWeight * 0.5) * 0.14 + talonExtend * 0.22) * airW - perched * 0.16;
   rig.tailPivot.scale.z = tailSpread;
 
-  // Articulated feathered legs & curved yellow talons: tucked rearward in flight -> swung forward & down on strike/carry!
-  const legSwingZ = THREE.MathUtils.lerp(-0.82, 0.36, talonExtend);
-  const legSway = Math.sin(t * 6.5) * 0.04 * talonExtend;
-  rig.leftLegPivot.rotation.z = legSwingZ + legSway;
-  rig.rightLegPivot.rotation.z = legSwingZ - legSway;
+  // Articulated feathered legs & curved yellow talons: tucked in flight -> forward on strike -> planted vertically when perched!
+  const airLegZ = THREE.MathUtils.lerp(-0.82, 0.36, talonExtend);
+  const perchedLegZ = 0.06 + peckDip * 0.32; // Counter-rotates against body bow so talons stay planted!
+  const legSway = Math.sin(t * 6.5) * 0.04 * talonExtend * airW;
+  rig.leftLegPivot.rotation.z = THREE.MathUtils.lerp(airLegZ, perchedLegZ, perched) + legSway;
+  rig.rightLegPivot.rotation.z = THREE.MathUtils.lerp(airLegZ, perchedLegZ, perched) - legSway;
 
-  // Alert raptor head scanning downward toward ground / locked on snake prey
-  const scanScale = 1 - Math.min(1, swoop + talonExtend * 0.7);
-  rig.headPivot.rotation.y = (Math.sin(t * 0.72) * 0.24 + Math.sin(t * 1.9) * 0.06) * scanScale;
-  rig.headPivot.rotation.z =
+  // Alert raptor head scanning downward in flight, or darting down & tugging upward when eating carcass
+  const scanScale = 1 - Math.min(1, swoop + talonExtend * 0.7 + feed * 0.85);
+  rig.headPivot.rotation.y =
+    (Math.sin(t * 0.72) * 0.24 + Math.sin(t * 1.9) * 0.06) * scanScale +
+    feed * Math.sin(t * 2.6) * 0.22;
+  const baseHeadZ =
     (hint?.headPitch !== undefined ? hint.headPitch : -0.1 + Math.sin(t * 0.48) * 0.06) - swoop * 0.22;
+  rig.headPivot.rotation.z = baseHeadZ * airW + perched * (-0.18 - peckDip * 0.78 + tearJerk * 1.1);
 }
 
 // ============================================================================

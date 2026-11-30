@@ -234,6 +234,22 @@ const _occHuntFocus = new THREE.Vector3();
 const _occSelectedPos = new THREE.Vector3();
 const _occCamFwd = new THREE.Vector3();
 const _desertPoseHint = { walkWeight: 1 };
+const _labelProjVec = new THREE.Vector3();
+const _labelBox = new THREE.Box3();
+const _highlightColor = new THREE.Color();
+const _rimColorTarget = new THREE.Color();
+const _rimPosTarget = new THREE.Vector3();
+const _riceTintTarget = new THREE.Color();
+const _focusDirVec = new THREE.Vector3();
+const _tintSawahPest = new THREE.Color(0xcab68c);
+
+interface HighlightedMeshEntry {
+  mesh: THREE.Mesh;
+  originalMaterial: THREE.Material | THREE.Material[];
+  clonedMaterials: THREE.MeshStandardMaterial[];
+  baseEmissiveHex: number[];
+  baseEmissiveIntensity: number[];
+}
 
 export class EcosystemEngine {
   private container: HTMLElement;
@@ -303,8 +319,16 @@ export class EcosystemEngine {
   private waterMesh: THREE.Mesh | null = null;
   private ambientDust: THREE.Points | null = null;
   private contactShadowTex: THREE.CanvasTexture;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private selectionRing: THREE.Mesh;
   private selectedTargetObj: THREE.Object3D | null = null;
+  private selectedLabelEl: HTMLElement | null = null;
+  private selectedLabelHeightOffset = 1.25;
+  private highlightEntries: HighlightedMeshEntry[] = [];
+  private highlightGlowCurrent = 0;
+  private highlightTintHex = 0x34d399;
+  private sawahRiceBaseColors = new WeakMap<THREE.MeshStandardMaterial, number>();
+  private sawahSeenRiceMats = new Set<THREE.MeshStandardMaterial>();
   private unsubscribeAssets: (() => void) | null = null;
 
   // Raycasting
@@ -362,9 +386,11 @@ export class EcosystemEngine {
     this.scene.fog = this.fog;
     this.scene.background = new THREE.Color(0x1f362c);
 
-    // Studio RoomEnvironment via PMREMGenerator
+    // Studio RoomEnvironment via PMREMGenerator for natural indirect reflections (non-plastic shading)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.envRenderTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = 0.72;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 220);
@@ -372,42 +398,42 @@ export class EcosystemEngine {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = !this.isSoftwareGl;
-    this.controls.dampingFactor = 0.07;
+    this.controls.dampingFactor = 0.065;
     this.controls.rotateSpeed = 0.85;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
-    this.controls.minDistance = 6.5;
+    this.controls.minDistance = 6.0;
     this.controls.maxDistance = 36;
     this.controls.target.set(0, 1.4, 0);
     this.controls.addEventListener('start', () => {
       this.camTransitionActive = false;
     });
 
-    // Balanced 4-Component Natural Outdoor Lighting Rig (Ambient + Hemisphere + Directional Sun + Fill Rim)
-    this.ambientLight = new THREE.AmbientLight(0xc2ddc7, 0.2);
+    // Three-Point Lighting + RoomEnvironment IBL (Key Directional + Sky/Ground Hemisphere + Opposing Rim Light)
+    this.ambientLight = new THREE.AmbientLight(0xc2ddc7, 0.14);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0x9bc4b4, 0x2b3e24, 0.78);
+    this.hemiLight = new THREE.HemisphereLight(0x9bc4b4, 0x2b3e24, 0.82);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xffeac0, 1.85);
+    this.keyLight = new THREE.DirectionalLight(0xffeac0, 1.9);
     this.keyLight.position.set(20, 24, 10);
     this.keyLight.castShadow = !this.isSoftwareGl && !this.lowPowerMode;
-    const shadowRes = this.lowPowerMode ? 512 : 1536;
+    const shadowRes = this.lowPowerMode ? 1024 : 2048;
     this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
-    this.keyLight.shadow.radius = 3.2;
+    this.keyLight.shadow.radius = 4.0;
     this.keyLight.shadow.camera.near = 2;
     this.keyLight.shadow.camera.far = 76;
-    const d = 24;
+    const d = 22;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
-    this.keyLight.shadow.bias = -0.0004;
-    this.keyLight.shadow.normalBias = 0.035;
+    this.keyLight.shadow.bias = -0.00035;
+    this.keyLight.shadow.normalBias = 0.028;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x7da890, 0.42);
-    this.rimLight.position.set(-18, 13, -15);
+    this.rimLight = new THREE.DirectionalLight(0x9cd3ff, 0.62);
+    this.rimLight.position.set(-18, 12.5, -14);
     this.scene.add(this.rimLight);
 
     this.contactShadowTex = createContactShadowTexture();
@@ -523,6 +549,182 @@ export class EcosystemEngine {
     this.pyramidExplodeTarget = THREE.MathUtils.clamp(amount, 0, 1);
   }
 
+  public setSelectedLabelElement(el: HTMLElement | null): void {
+    this.selectedLabelEl = el;
+    if (el && !this.selectedTargetObj) {
+      el.style.opacity = '0';
+    }
+  }
+
+  public clearSelection(): void {
+    this.clearSelectionHighlight();
+    this.selectedTargetObj = null;
+    this.selectionRing.visible = false;
+    if (this.selectedLabelEl) {
+      this.selectedLabelEl.style.opacity = '0';
+    }
+  }
+
+  private clearSelectionHighlight(): void {
+    for (let i = 0; i < this.highlightEntries.length; i++) {
+      const entry = this.highlightEntries[i];
+      entry.mesh.material = entry.originalMaterial;
+      for (let m = 0; m < entry.clonedMaterials.length; m++) {
+        entry.clonedMaterials[m].dispose();
+      }
+    }
+    this.highlightEntries = [];
+    this.highlightGlowCurrent = 0;
+  }
+
+  private applySelectionHighlight(rootObj: THREE.Object3D, category?: string): void {
+    this.clearSelectionHighlight();
+    this.highlightTintHex =
+      category === 'piramida' || category === 'abiotik'
+        ? 0xf59e0b
+        : category === 'konsumen3' || category === 'konsumen2'
+          ? 0xf97316
+          : 0x34d399;
+
+    const visited = new Set<THREE.Mesh>();
+    rootObj.traverse((child) => {
+      if (!(child as THREE.Mesh).isMesh) return;
+      const mesh = child as THREE.Mesh;
+      if (visited.has(mesh)) return;
+      visited.add(mesh);
+
+      const rawMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const hasStandard = rawMats.some(
+        (m) => m && ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial),
+      );
+      if (!hasStandard) return;
+
+      const originalMaterial = mesh.material;
+      const clonedMaterials: THREE.MeshStandardMaterial[] = [];
+      const baseEmissiveHex: number[] = [];
+      const baseEmissiveIntensity: number[] = [];
+
+      const nextMats = rawMats.map((m) => {
+        if (m && ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial)) {
+          const clone = (m as THREE.MeshStandardMaterial).clone();
+          clone.userData = { ...(m.userData || {}), shared: false, __highlightClone: true };
+          clonedMaterials.push(clone);
+          baseEmissiveHex.push(clone.emissive.getHex());
+          baseEmissiveIntensity.push(clone.emissiveIntensity ?? 0);
+          return clone;
+        }
+        return m;
+      });
+
+      mesh.material = Array.isArray(originalMaterial) ? nextMats : nextMats[0];
+      this.highlightEntries.push({
+        mesh,
+        originalMaterial,
+        clonedMaterials,
+        baseEmissiveHex,
+        baseEmissiveIntensity,
+      });
+    });
+
+    // Compute head/top anchor height once per selection (zero per-frame Box3 overhead)
+    rootObj.updateWorldMatrix(true, true);
+    rootObj.getWorldPosition(_scratchVec3);
+    _labelBox.setFromObject(rootObj);
+    if (!_labelBox.isEmpty()) {
+      const topDelta = _labelBox.max.y - _scratchVec3.y;
+      this.selectedLabelHeightOffset = THREE.MathUtils.clamp(topDelta + 0.35, 0.75, 4.2);
+    } else {
+      this.selectedLabelHeightOffset = 1.25;
+    }
+  }
+
+  private focusCameraOnObject(rootObj: THREE.Object3D): void {
+    if (this.cameraMode !== 'orbit') return;
+    rootObj.getWorldPosition(_scratchVec3);
+    const focusY = _scratchVec3.y + Math.min(1.1, this.selectedLabelHeightOffset * 0.48);
+
+    // Keep current camera azimuth/elevation direction while gliding smoothly to a comfortable viewing distance
+    _focusDirVec.subVectors(this.camera.position, this.controls.target);
+    const currentDist = _focusDirVec.length();
+    if (currentDist < 0.01) {
+      _focusDirVec.set(1, 0.55, 1).normalize();
+    } else {
+      _focusDirVec.divideScalar(currentDist);
+    }
+    const desiredDist =
+      this.currentSceneId === 'piramida'
+        ? THREE.MathUtils.clamp(currentDist, 12.5, 18.0)
+        : THREE.MathUtils.clamp(currentDist, 7.6, 13.8);
+
+    let nextCamX = _scratchVec3.x + _focusDirVec.x * desiredDist;
+    let nextCamY = focusY + Math.max(0.28, _focusDirVec.y) * desiredDist;
+    let nextCamZ = _scratchVec3.z + _focusDirVec.z * desiredDist;
+
+    if (this.currentSceneId !== 'piramida') {
+      const minCamY = groundHeightAt(this.currentSceneId, nextCamX, nextCamZ) + 1.35;
+      nextCamY = Math.max(nextCamY, minCamY);
+    }
+    this.moveCameraTo([nextCamX, nextCamY, nextCamZ], [_scratchVec3.x, focusY, _scratchVec3.z]);
+  }
+
+  private updateSelectionVisuals(t: number, dt: number): void {
+    // 1. Smoothly ramp and breathe emissive highlight glow on selected 3D model
+    if (this.highlightEntries.length > 0) {
+      const targetGlow = 0.28 + Math.sin(t * 3.4) * 0.07;
+      this.highlightGlowCurrent = THREE.MathUtils.damp(this.highlightGlowCurrent, targetGlow, 7.5, dt);
+      _highlightColor.setHex(this.highlightTintHex);
+      for (let i = 0; i < this.highlightEntries.length; i++) {
+        const entry = this.highlightEntries[i];
+        for (let m = 0; m < entry.clonedMaterials.length; m++) {
+          const mat = entry.clonedMaterials[m];
+          mat.emissive.setHex(entry.baseEmissiveHex[m]).lerp(_highlightColor, 0.85);
+          mat.emissiveIntensity = entry.baseEmissiveIntensity[m] + this.highlightGlowCurrent;
+        }
+      }
+    }
+
+    // 2. Ground selection ring & 60fps 3D-to-screen animal name callout tracking
+    if (!this.selectedTargetObj || !this.selectedTargetObj.visible) {
+      if (this.selectedLabelEl) {
+        this.selectedLabelEl.style.opacity = '0';
+      }
+      return;
+    }
+
+    this.selectedTargetObj.getWorldPosition(_scratchVec3);
+    if (this.selectionRing.visible) {
+      const ringPulse = 1.0 + Math.sin(t * 3.2) * 0.06;
+      this.selectionRing.position.set(
+        _scratchVec3.x,
+        Math.max(0.08, _scratchVec3.y + 0.08 + Math.sin(t * 2.4) * 0.025),
+        _scratchVec3.z,
+      );
+      this.selectionRing.scale.setScalar(ringPulse);
+      this.selectionRing.rotation.z = t * 0.7;
+    }
+
+    if (this.selectedLabelEl) {
+      _labelProjVec.set(
+        _scratchVec3.x,
+        _scratchVec3.y + this.selectedLabelHeightOffset,
+        _scratchVec3.z,
+      );
+      _labelProjVec.project(this.camera);
+
+      if (_labelProjVec.z > 1 || _labelProjVec.z < -1) {
+        this.selectedLabelEl.style.opacity = '0';
+      } else {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        const rawX = (_labelProjVec.x * 0.5 + 0.5) * rect.width;
+        const rawY = (-_labelProjVec.y * 0.5 + 0.5) * rect.height;
+        const clampedX = THREE.MathUtils.clamp(rawX, 96, Math.max(96, rect.width - 96));
+        const clampedY = THREE.MathUtils.clamp(rawY, 72, Math.max(72, rect.height - 96));
+        this.selectedLabelEl.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        this.selectedLabelEl.style.opacity = '1';
+      }
+    }
+  }
+
   public setCameraMode(mode: CameraMode): void {
     const resolved: CameraMode = this.currentSceneId === 'piramida' ? 'orbit' : mode;
     if (this.cameraMode === resolved) return;
@@ -606,8 +808,12 @@ export class EcosystemEngine {
   }
 
   private clearActiveWorld(): void {
+    this.clearSelectionHighlight();
     this.selectedTargetObj = null;
     this.selectionRing.visible = false;
+    if (this.selectedLabelEl) {
+      this.selectedLabelEl.style.opacity = '0';
+    }
     this.actors = [];
     this.staticObstacles = [];
     this.producers = [];
@@ -1665,7 +1871,7 @@ export class EcosystemEngine {
       }
     }
 
-    // Initialize dedicated Desert food-chain AI (unta eating cactus; ular_derik & kalajengking hunting tikus_kanguru; omnivore rubah_fennec hunting tikus_kanguru & kalajengking; elang catching ular_derik or rubah_fennec)
+    // Initialize dedicated Desert food-chain AI (unta eating cactus; ular_derik & kalajengking hunting tikus_kanguru; kalajengking territorial duels; omnivore rubah_fennec leaving scraps; koyote hunting kelinci_gurun & tikus_kanguru; elang hunting kelinci_gurun, tikus_kanguru & scavenging rubah_fennec leftovers)
     if (biomeId === 'gurun') {
       const desertProducers: FoodChainProducerRef[] = this.producers.map((p) => ({
         group: p.group,
@@ -1686,9 +1892,11 @@ export class EcosystemEngine {
         if (
           actor.modelType === 'unta' ||
           actor.modelType === 'tikus_kanguru' ||
+          actor.modelType === 'kelinci_gurun' ||
           actor.modelType === 'ular_derik' ||
           actor.modelType === 'kalajengking' ||
           actor.modelType === 'rubah_fennec' ||
+          actor.modelType === 'koyote' ||
           actor.modelType === 'elang'
         ) {
           const idx = speciesIdx[actor.modelType] ?? 0;
@@ -2171,20 +2379,22 @@ export class EcosystemEngine {
     const id = this.currentSceneId;
     const stressed = id !== 'piramida' && this.disturbance === 'produsen_rusak';
     const noConsumer = id !== 'piramida' && this.disturbance === 'konsumen_hilang';
+    const noPredator1 = id !== 'piramida' && this.disturbance === 'predator_menengah_turun';
     const cloudLightFactor =
       id === 'hutan' ? 0.92 + 0.08 * Math.sin(t * 0.22) * Math.cos(t * 0.13) : 1.0;
 
     let skyHex = 0x324d40;
     let fogDensity = 0.0165;
     let keyHex = 0xffeac0;
-    let keyInt = 1.85 * cloudLightFactor;
+    let keyInt = 1.9 * cloudLightFactor;
     let hemiSky = 0x9bc4b4;
     let hemiGnd = 0x2b3e24;
-    let hemiInt = 0.78;
-    let ambientInt = 0.2;
-    let rimHex = 0x7da890;
-    let rimInt = 0.42;
-    let targetExposure = 0.94;
+    let hemiInt = 0.82;
+    let ambientInt = 0.14;
+    let rimHex = 0x9cd3ff;
+    let rimInt = 0.6;
+    let targetEnvInt = stressed ? 0.58 : 0.74;
+    let targetExposure = 0.96;
 
     if (id === 'laut') {
       // Dynamic depth-driven ocean lighting, underwater color absorption, and visibility fog (shallow -> mid -> deep -> abyssal)
@@ -2214,9 +2424,10 @@ export class EcosystemEngine {
       hemiSky = depthProfile.hemiSkyHex;
       hemiGnd = depthProfile.hemiGroundHex;
       hemiInt = depthProfile.hemiIntensity;
-      ambientInt = depthProfile.ambientIntensity;
+      ambientInt = depthProfile.ambientIntensity * 0.85;
       rimHex = depthProfile.rimHex;
-      rimInt = depthProfile.rimIntensity;
+      rimInt = Math.max(depthProfile.rimIntensity, 0.55);
+      targetEnvInt = 0.52;
       targetExposure = depthProfile.exposure;
 
       // Overhead refracted sun angle in water
@@ -2235,15 +2446,16 @@ export class EcosystemEngine {
           : this.timeOfDay === 'siang'
             ? 0xd6e8f2
             : 0xdbeaf0;
-      fogDensity = stressed ? 0.0175 : 0.0054;
+      fogDensity = stressed ? 0.0175 : noPredator1 ? 0.0085 : 0.0054;
       keyHex = 0xfff5dd;
-      keyInt = 2.24;
+      keyInt = 2.28;
       hemiSky = 0x9ed2f7;
       hemiGnd = 0x4b6830;
       hemiInt = 0.96;
-      ambientInt = 0.17;
-      rimHex = 0xc5e3ff;
-      rimInt = 0.44;
+      ambientInt = 0.13;
+      rimHex = 0xc9e6ff;
+      rimInt = 0.62;
+      targetEnvInt = stressed ? 0.6 : 0.76;
       targetExposure = 1.04;
     } else if (id === 'pegunungan') {
       // Crisp photographic alpine morning/day atmosphere synced with clear blue mountain sky dome & valley mist
@@ -2256,13 +2468,14 @@ export class EcosystemEngine {
             : 0xcce4f4;
       fogDensity = stressed ? 0.015 : 0.0052;
       keyHex = 0xfff6e4;
-      keyInt = 2.26;
+      keyInt = 2.28;
       hemiSky = 0x9cd0f8;
       hemiGnd = 0x3b4f34;
       hemiInt = 0.94;
-      ambientInt = 0.17;
-      rimHex = 0xc4e2ff;
-      rimInt = 0.48;
+      ambientInt = 0.13;
+      rimHex = 0xc8e4ff;
+      rimInt = 0.64;
+      targetEnvInt = 0.76;
       targetExposure = 1.04;
     } else if (id === 'gurun') {
       // Documentary semi-arid desert atmosphere: horizon-matched pale warm haze (synced with sky dome),
@@ -2276,30 +2489,33 @@ export class EcosystemEngine {
             : 0xe5d7be;
       fogDensity = stressed ? 0.0175 : 0.0074;
       keyHex = 0xfff3dc;
-      keyInt = 2.28;
+      keyInt = 2.3;
       hemiSky = 0xa9cce6;
       hemiGnd = 0xa68156;
       hemiInt = 0.96;
-      ambientInt = 0.16;
+      ambientInt = 0.12;
       rimHex = 0xffebd0;
-      rimInt = 0.44;
+      rimInt = 0.6;
+      targetEnvInt = 0.74;
       targetExposure = 1.02;
     } else if (id === 'piramida') {
       skyHex = 0x101c19;
       fogDensity = 0.015;
       keyHex = 0xfff3d6;
-      keyInt = 2.0;
+      keyInt = 2.08;
       hemiSky = 0xa7f3d0;
       hemiGnd = 0x182723;
-      hemiInt = 0.9;
-      ambientInt = 0.18;
+      hemiInt = 0.92;
+      ambientInt = 0.14;
       rimHex = 0x93c5fd;
-      rimInt = 0.55;
+      rimInt = 0.78;
+      targetEnvInt = 0.95;
       targetExposure = 1.08;
     } else {
       // Natural shaded humid Sumatran rainforest atmosphere (deep lush canopy shade + warm sunlit gaps)
       skyHex = stressed ? 0x4f4032 : 0x324d40;
       fogDensity = stressed ? 0.023 : 0.0165;
+      targetEnvInt = stressed ? 0.56 : 0.72;
     }
 
     _skyColorTarget.setHex(skyHex);
@@ -2330,8 +2546,14 @@ export class EcosystemEngine {
       this.keyLight.position.lerp(_scratchNextVec3, 1 - Math.exp(-3.0 * dt));
     }
 
+    // Dynamic Three-Point Lighting: keep Rim Light positioned opposite the Key Light for crisp silhouette separation
+    _rimPosTarget.set(-this.keyLight.position.x * 0.85, 11.8, -this.keyLight.position.z * 0.85);
+    this.rimLight.position.lerp(_rimPosTarget, 1 - Math.exp(-2.8 * dt));
+
     _fogColorTarget.copy(_skyColorTarget);
-    if (noConsumer) {
+    if (id === 'sawah' && noPredator1) {
+      _fogColorTarget.lerp(_tintSawahPest, 0.32);
+    } else if (noConsumer) {
       // Humid overgrown chlorophyll / algal-bloom mist contrast when consumers vanish
       if (id === 'laut') {
         _fogColorTarget.lerp(_tintNoConsumerOcean, 0.55);
@@ -2352,8 +2574,14 @@ export class EcosystemEngine {
     this.hemiLight.groundColor.lerp(_hemiGndTarget, dampAlpha);
     this.hemiLight.intensity = THREE.MathUtils.damp(this.hemiLight.intensity, hemiInt, 3.2, dt);
     this.ambientLight.intensity = THREE.MathUtils.damp(this.ambientLight.intensity, ambientInt, 3.2, dt);
-    this.rimLight.color.lerp(_fogColorTarget.setHex(rimHex), dampAlpha);
+    this.rimLight.color.lerp(_rimColorTarget.setHex(rimHex), dampAlpha);
     this.rimLight.intensity = THREE.MathUtils.damp(this.rimLight.intensity, rimInt, 3.2, dt);
+    this.scene.environmentIntensity = THREE.MathUtils.damp(
+      this.scene.environmentIntensity ?? 0.72,
+      targetEnvInt,
+      3.0,
+      dt,
+    );
     this.renderer.toneMappingExposure = THREE.MathUtils.damp(
       this.renderer.toneMappingExposure,
       targetExposure,
@@ -2362,10 +2590,11 @@ export class EcosystemEngine {
     );
 
     if (this.sunOrb) {
-      this.sunOrb.position.lerp(
-        _scratchVec3.copy(this.keyLight.position).normalize().multiplyScalar(25),
-        dampAlpha,
-      );
+      _scratchVec3.copy(this.keyLight.position).normalize().multiplyScalar(25);
+      _scratchVec3.y += Math.sin(t * 1.1) * 0.35;
+      this.sunOrb.position.lerp(_scratchVec3, dampAlpha);
+      this.sunOrb.rotation.y += dt * 0.22;
+      this.sunOrb.rotation.z = Math.sin(t * 0.65) * 0.06;
     }
   }
 
@@ -2501,15 +2730,7 @@ export class EcosystemEngine {
         this.updateBiomeAnimations(t, dt);
       }
 
-      if (this.selectedTargetObj && this.selectionRing.visible) {
-        this.selectedTargetObj.getWorldPosition(_scratchVec3);
-        this.selectionRing.position.set(
-          _scratchVec3.x,
-          Math.max(0.08, _scratchVec3.y + 0.08),
-          _scratchVec3.z,
-        );
-        this.selectionRing.rotation.z = t * 0.6;
-      }
+      this.updateSelectionVisuals(t, dt);
 
       this.renderer.render(this.scene, this.camera);
 
@@ -2540,26 +2761,66 @@ export class EcosystemEngine {
         biomeId === 'sawah' || biomeId === 'laut'
           ? 1.46 + Math.sin(t * 1.15 + p.swayPhase) * 0.045
           : 1.34 + Math.sin(t * 0.95 + p.swayPhase) * 0.03;
+      const sawahRatDamage = biomeId === 'sawah' && noPredator1;
       const targetScale = noProducers
         ? p.baseScale * 0.14
         : noConsumers1
           ? p.baseScale * overgrowthMult
-          : shouldStayFull
-            ? p.baseScale
-            : p.baseScale * (noPredator1 ? 0.42 : 0.58);
-      const nextS = THREE.MathUtils.damp(p.group.scale.x, targetScale, 2.6, dt);
+          : sawahRatDamage
+            ? p.baseScale * (shouldStayFull ? 0.64 : 0.36)
+            : shouldStayFull
+              ? p.baseScale
+              : p.baseScale * (noPredator1 ? 0.42 : 0.58);
+      const nextS = THREE.MathUtils.damp(p.group.scale.x, targetScale, sawahRatDamage ? 3.8 : 2.6, dt);
       p.group.scale.setScalar(nextS);
 
-      const wiltTilt = noProducers ? 0.48 : !shouldStayFull ? 0.28 : 0;
+      const wiltSign = i % 2 === 0 ? 1 : -1;
+      const wiltTilt = noProducers
+        ? 0.48 * wiltSign
+        : sawahRatDamage
+          ? (shouldStayFull ? 0.32 : 0.56) * wiltSign
+          : !shouldStayFull
+            ? 0.28 * wiltSign
+            : 0;
       if (biomeId === 'sawah') {
         // Natural rolling morning breeze wave rippling across rice paddy clumps (heavier crowding sway when overgrown)
         const windPhase = t * 1.45 + p.group.position.x * 0.26 + p.group.position.z * 0.18 + p.swayPhase * 0.35;
-        const ampBoost = noConsumers1 ? 1.45 : noProducers ? 0.25 : 1.0;
+        const ampBoost = noConsumers1 ? 1.45 : noProducers || sawahRatDamage ? 0.3 : 1.0;
         p.group.rotation.z = wiltTilt + (Math.sin(windPhase) * 0.052 + Math.sin(windPhase * 2.1) * 0.016) * ampBoost;
-        p.group.rotation.x = Math.cos(windPhase * 0.85) * 0.024 * ampBoost;
+        p.group.rotation.x =
+          (sawahRatDamage ? 0.22 * (i % 3 === 0 ? 1 : -1) : 0) + Math.cos(windPhase * 0.85) * 0.024 * ampBoost;
       } else {
         const swayAmp = (biomeId === 'hutan' || biomeId === 'pegunungan' ? 0.018 : 0.045) * (noConsumers1 ? 1.5 : noProducers ? 0.25 : 1.0);
         p.group.rotation.z = wiltTilt + Math.sin(t * 1.4 + p.swayPhase) * swayAmp;
+      }
+    }
+
+    // Visually yellow & dry foreground rice clumps in sawah during rat plague (gagal panen) or drought, restoring cleanly on seimbang
+    if (biomeId === 'sawah' && this.producers.length > 0) {
+      const seenRiceMats = this.sawahSeenRiceMats;
+      seenRiceMats.clear();
+      const tintAlpha = 1 - Math.exp(-(noPredator1 ? 3.6 : 2.8) * dt);
+      for (let i = 0; i < this.producers.length; i++) {
+        const children = this.producers[i].group.children;
+        for (let c = 0; c < children.length; c++) {
+          const mesh = children[c] as THREE.Mesh;
+          if (!mesh.isMesh) continue;
+          const mat = mesh.material as THREE.MeshStandardMaterial;
+          if (!mat || !mat.isMeshStandardMaterial || mat.userData?.__highlightClone || seenRiceMats.has(mat)) continue;
+          if (!this.sawahRiceBaseColors.has(mat)) {
+            this.sawahRiceBaseColors.set(mat, mat.color.getHex());
+          }
+          seenRiceMats.add(mat);
+          const baseHex = this.sawahRiceBaseColors.get(mat)!;
+          if (noProducers) {
+            _riceTintTarget.setHex(0x8e7648);
+          } else if (noPredator1) {
+            _riceTintTarget.setHex(0xa88644);
+          } else {
+            _riceTintTarget.setHex(baseHex);
+          }
+          mat.color.lerp(_riceTintTarget, tintAlpha);
+        }
       }
     }
 
@@ -2648,9 +2909,11 @@ export class EcosystemEngine {
       (useDesertAI &&
         (actor.modelType === 'unta' ||
           actor.modelType === 'tikus_kanguru' ||
+          actor.modelType === 'kelinci_gurun' ||
           actor.modelType === 'ular_derik' ||
           actor.modelType === 'kalajengking' ||
           actor.modelType === 'rubah_fennec' ||
+          actor.modelType === 'koyote' ||
           actor.modelType === 'elang'));
 
     // Pass 1: Update scales, fluid predator-prey pursuit, and natural quadruped steering
@@ -3578,9 +3841,19 @@ export class EcosystemEngine {
 
     if (hit) {
       const entity = hit.object.userData.entity as SelectedEntity;
-      this.selectedTargetObj = (hit.object.userData.rootObject as THREE.Object3D) || hit.object;
+      const rootObj = (hit.object.userData.rootObject as THREE.Object3D) || hit.object;
+      this.selectedTargetObj = rootObj;
       this.selectionRing.visible = this.currentSceneId !== 'piramida';
+      this.applySelectionHighlight(rootObj, entity.category);
+      if (this.currentSceneId === 'piramida' && entity.category === 'piramida') {
+        // Smooth explode-view dissection when clicking a 3D pyramid tier
+        this.pyramidExplodeTarget = Math.max(this.pyramidExplodeTarget, 0.58);
+      }
+      this.focusCameraOnObject(rootObj);
       this.onSelectEntity(entity);
+    } else if (this.selectedTargetObj) {
+      this.clearSelection();
+      this.onSelectEntity(null);
     }
   }
 
@@ -3612,6 +3885,8 @@ export class EcosystemEngine {
     this.unsubscribeAssets = null;
 
     this.clearActiveWorld();
+    this.envRenderTarget?.dispose();
+    this.envRenderTarget = null;
     this.selectionRing.geometry.dispose();
     (this.selectionRing.material as THREE.Material).dispose();
     this.controls.dispose();

@@ -64,6 +64,7 @@ function getStartChapterForScene(scene: SceneId): number {
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const selectedLabelRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<EcosystemEngine | null>(null);
   const audioRef = useRef<AmbientAudioEngine | null>(null);
   const voAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -113,6 +114,9 @@ export default function App() {
   const handleEntitySelectedFrom3D = useCallback((entity: SelectedEntity | null) => {
     setSelectedEntity(entity);
     if (entity) {
+      if (entity.category === 'piramida') {
+        setPyramidExplode((prev) => Math.max(prev, 0.58));
+      }
       setInspectorOpen(true);
     }
   }, []);
@@ -323,6 +327,7 @@ export default function App() {
       detectMobileOrTablet(),
     );
     engineRef.current = engine;
+    engine.setSelectedLabelElement(selectedLabelRef.current);
 
     const audio = new AmbientAudioEngine();
     audioRef.current = audio;
@@ -341,6 +346,7 @@ export default function App() {
         window.clearTimeout(pendingCamTimerRef.current);
         pendingCamTimerRef.current = null;
       }
+      engine.setSelectedLabelElement(null);
       engine.setUnderwaterDepthListener(null);
       engine.dispose();
       engineRef.current = null;
@@ -512,6 +518,8 @@ export default function App() {
         setVoiceoverOpen(false);
         setInspectorOpen(false);
         setAssetsOpen(false);
+        setSelectedEntity(null);
+        engineRef.current?.clearSelection();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -555,6 +563,7 @@ export default function App() {
   const handleSelectScene = (sceneId: SceneId) => {
     stopGuidedPresentation();
     setSelectedEntity(null);
+    engineRef.current?.clearSelection();
     setDisturbance('seimbang');
     setShowEnergyFlow(sceneId === 'piramida');
     if (sceneId === 'piramida') {
@@ -780,6 +789,44 @@ export default function App() {
         />
       )}
 
+      {/* Floating 3D-Tracked Animal / Organism Name Tag anchored above clicked 3D model */}
+      <div
+        ref={selectedLabelRef}
+        aria-live="polite"
+        className="fixed top-0 left-0 z-20 pointer-events-none transition-opacity duration-150 will-change-transform"
+        style={{ opacity: 0 }}
+      >
+        {selectedEntity && (
+          <div className="flex flex-col items-center">
+            <div
+              className="px-3.5 py-2 rounded-lg border border-emerald-400/55 shadow-xl text-center max-w-[240px]"
+              style={{ backgroundColor: 'rgba(10, 19, 16, 0.94)' }}
+            >
+              <div className="font-display text-sm font-semibold text-white leading-tight tracking-tight">
+                {selectedEntity.title}
+              </div>
+              <div className="text-[11px] text-emerald-300 font-medium mt-0.5 leading-snug">
+                {selectedEntity.roleLabel}
+              </div>
+              {!inspectorOpen && (
+                <button
+                  type="button"
+                  onClick={() => setInspectorOpen(true)}
+                  className="pointer-events-auto mt-1.5 text-[11px] font-semibold text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                >
+                  Baca Penjelasan
+                </button>
+              )}
+            </div>
+            <div
+              className="w-2.5 h-2.5 rotate-45 -mt-1.5 border-r border-b border-emerald-400/55"
+              style={{ backgroundColor: 'rgba(10, 19, 16, 0.94)' }}
+              aria-hidden="true"
+            />
+          </div>
+        )}
+      </div>
+
       {/* On-Demand Inspector & IPA Study Drawer (opens on 3D object click or "Materi") */}
       <InspectorModal
         open={inspectorOpen}
@@ -787,7 +834,12 @@ export default function App() {
         selectedEntity={selectedEntity}
         disturbance={disturbance}
         onChangeDisturbance={handleSelectDisturbance}
-        onSelectEntity={setSelectedEntity}
+        onSelectEntity={(ent) => {
+          setSelectedEntity(ent);
+          if (!ent) {
+            engineRef.current?.clearSelection();
+          }
+        }}
         onClose={() => setInspectorOpen(false)}
       />
 
