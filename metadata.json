@@ -1,0 +1,6 @@
+{
+  "name": "Atlas Ekosistem 3D",
+  "description": "Media pembelajaran 3D interaktif IPA Kelas 5 SD untuk menjelajahi 5 bioma ekosistem, piramida makanan 3D, aliran energi 10%, simulasi gangguan populasi, peran manusia, dan naskah voiceover.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
