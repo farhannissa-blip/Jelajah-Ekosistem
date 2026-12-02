@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AmbientAudioEngine } from './audio/ambientAudio';
 import { AssetManagerDrawer } from './components/AssetManagerDrawer';
@@ -715,8 +715,8 @@ export default function App() {
           <p className="text-xs text-slate-200/90 mt-0.5 drop-shadow">
             {currentBiome
               ? cameraMode === 'fp'
-                ? 'Mode Jelajah Orang Pertama · Seret layar untuk menoleh 360° · Gunakan WASD / tombol arah untuk berjalan'
-                : 'Seret untuk memutar 360° · Gulir/cubit untuk zoom · Klik pohon, pakis, sungai, batu, atau satwa untuk info IPA'
+                ? 'Mode Jelajah Orang Pertama · Seret layar untuk menoleh 360° · Tekan tombol panah / WASD untuk berkeliling luas'
+                : 'Tekan tombol panah (↑↓←→ / WASD) untuk menjelajah area luas · Seret untuk putar 360° · Gulir untuk zoom · Klik satwa/objek untuk info IPA'
               : 'Putar 360° · Geser Bedah Trofik & klik tiap lapisan untuk melihat hukum transfer energi 10%'}
           </p>
 
@@ -858,63 +858,87 @@ export default function App() {
         onClose={() => setAssetsOpen(false)}
       />
 
-      {/* Touch-friendly First-Person Exploration Walk Pad (shown only in Jelajah FP mode) */}
-      {cameraMode === 'fp' && activeScene !== 'piramida' && !isGuidedPlaying && (
+      {/* Touch & Click Directional Arrow Pad for Wide 3D Area Roaming (Orbit + First-Person modes) */}
+      {activeScene !== 'piramida' && !isGuidedPlaying && (
         <div
           className="fixed right-4 bottom-24 z-20 flex flex-col items-center gap-1 p-2 rounded-xl border border-white/15 shadow-xl select-none"
-          style={{ backgroundColor: 'rgba(13, 22, 20, 0.88)' }}
-          aria-label="Kontrol Jalan Orang Pertama"
+          style={{ backgroundColor: 'rgba(13, 22, 20, 0.90)' }}
+          aria-label="Kontrol Arah Jelajah Area 3D"
         >
+          <span className="text-[10px] font-medium tracking-wide text-emerald-300/90 uppercase mb-0.5">
+            Jelajah Area
+          </span>
           <button
             type="button"
-            onPointerDown={() => engineRef.current?.setFpMoveInput(1, 0)}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              engineRef.current?.setFpMoveInput(1, 0);
+            }}
             onPointerUp={() => engineRef.current?.setFpMoveInput(0, 0)}
-            onPointerLeave={() => engineRef.current?.setFpMoveInput(0, 0)}
             onPointerCancel={() => engineRef.current?.setFpMoveInput(0, 0)}
-            className="w-10 h-10 rounded-lg border border-white/15 bg-white/[0.06] active:bg-emerald-500/35 text-slate-100 flex items-center justify-center cursor-pointer touch-none"
-            aria-label="Jalan Maju"
-            title="Jalan Maju (W)"
+            onLostPointerCapture={() => engineRef.current?.setFpMoveInput(0, 0)}
+            className="w-10 h-10 rounded-lg border border-white/15 bg-white/[0.07] hover:bg-white/[0.14] active:bg-emerald-500/35 text-slate-100 flex items-center justify-center cursor-pointer touch-none transition-colors"
+            aria-label="Geser Maju"
+            title="Geser Maju (Panah Atas / W)"
           >
             <ArrowUp className="w-4 h-4" aria-hidden="true" />
           </button>
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onPointerDown={() => engineRef.current?.setFpMoveInput(0, -1)}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                engineRef.current?.setFpMoveInput(0, -1);
+              }}
               onPointerUp={() => engineRef.current?.setFpMoveInput(0, 0)}
-              onPointerLeave={() => engineRef.current?.setFpMoveInput(0, 0)}
               onPointerCancel={() => engineRef.current?.setFpMoveInput(0, 0)}
-              className="w-10 h-10 rounded-lg border border-white/15 bg-white/[0.06] active:bg-emerald-500/35 text-slate-100 flex items-center justify-center cursor-pointer touch-none"
+              onLostPointerCapture={() => engineRef.current?.setFpMoveInput(0, 0)}
+              className="w-10 h-10 rounded-lg border border-white/15 bg-white/[0.07] hover:bg-white/[0.14] active:bg-emerald-500/35 text-slate-100 flex items-center justify-center cursor-pointer touch-none transition-colors"
               aria-label="Geser Kiri"
-              title="Geser Kiri (A)"
+              title="Geser Kiri (Panah Kiri / A)"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
               type="button"
-              onPointerDown={() => engineRef.current?.setFpMoveInput(-1, 0)}
-              onPointerUp={() => engineRef.current?.setFpMoveInput(0, 0)}
-              onPointerLeave={() => engineRef.current?.setFpMoveInput(0, 0)}
-              onPointerCancel={() => engineRef.current?.setFpMoveInput(0, 0)}
-              className="w-10 h-10 rounded-lg border border-white/15 bg-white/[0.06] active:bg-emerald-500/35 text-slate-100 flex items-center justify-center cursor-pointer touch-none"
-              aria-label="Jalan Mundur"
-              title="Jalan Mundur (S)"
+              onClick={() => engineRef.current?.resetCamera()}
+              className="w-10 h-10 rounded-lg border border-emerald-400/30 bg-emerald-500/15 hover:bg-emerald-500/25 active:bg-emerald-500/40 text-emerald-200 flex items-center justify-center cursor-pointer transition-colors"
+              aria-label="Kembali ke Pandangan Pusat"
+              title="Kembali ke Pusat Ekosistem"
             >
-              <ArrowDown className="w-4 h-4" aria-hidden="true" />
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
-              onPointerDown={() => engineRef.current?.setFpMoveInput(0, 1)}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                engineRef.current?.setFpMoveInput(0, 1);
+              }}
               onPointerUp={() => engineRef.current?.setFpMoveInput(0, 0)}
-              onPointerLeave={() => engineRef.current?.setFpMoveInput(0, 0)}
               onPointerCancel={() => engineRef.current?.setFpMoveInput(0, 0)}
-              className="w-10 h-10 rounded-lg border border-white/15 bg-white/[0.06] active:bg-emerald-500/35 text-slate-100 flex items-center justify-center cursor-pointer touch-none"
+              onLostPointerCapture={() => engineRef.current?.setFpMoveInput(0, 0)}
+              className="w-10 h-10 rounded-lg border border-white/15 bg-white/[0.07] hover:bg-white/[0.14] active:bg-emerald-500/35 text-slate-100 flex items-center justify-center cursor-pointer touch-none transition-colors"
               aria-label="Geser Kanan"
-              title="Geser Kanan (D)"
+              title="Geser Kanan (Panah Kanan / D)"
             >
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              engineRef.current?.setFpMoveInput(-1, 0);
+            }}
+            onPointerUp={() => engineRef.current?.setFpMoveInput(0, 0)}
+            onPointerCancel={() => engineRef.current?.setFpMoveInput(0, 0)}
+            onLostPointerCapture={() => engineRef.current?.setFpMoveInput(0, 0)}
+            className="w-10 h-10 rounded-lg border border-white/15 bg-white/[0.07] hover:bg-white/[0.14] active:bg-emerald-500/35 text-slate-100 flex items-center justify-center cursor-pointer touch-none transition-colors"
+            aria-label="Geser Mundur"
+            title="Geser Mundur (Panah Bawah / S)"
+          >
+            <ArrowDown className="w-4 h-4" aria-hidden="true" />
+          </button>
         </div>
       )}
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AnimalModelType, DisturbanceMode } from '../types/ecosystem';
 import { AnimatedActorParts, WildlifePoseHint, animateAnimalParts } from './models/animals';
 import { EagleFlightHint } from './models/desertAnimals';
+import { FennecBehaviorHint, FennecLocomotionState } from './models/fennecFox';
 import { groundHeightAt, mountainRiverCenterX, mountainRiverHalfWidth } from './terrain';
 
 export interface FoodChainActorRef {
@@ -253,12 +254,12 @@ interface SeabedCarcass {
 }
 
 const CARCASS_SPOTS: Array<[number, number]> = [
-  [3.6, 4.4],
-  [-4.2, 2.8],
-  [5.2, -3.5],
-  [-3.4, -4.6],
-  [0.8, 6.2],
-  [-6.2, -0.8],
+  [12.4, 9.6],
+  [-13.5, 7.8],
+  [14.2, -10.4],
+  [-11.8, -12.6],
+  [3.2, 16.4],
+  [-16.2, -1.8],
 ];
 
 export class OceanFoodChainSystem {
@@ -354,11 +355,11 @@ export class OceanFoodChainSystem {
   public registerActor(actor: FoodChainActorRef, idx: number): void {
     if (actor.modelType === 'ikan_kecil') {
       const isStingray = idx % 3 === 2;
-      const ang = idx * 0.85;
-      const rad = 3.2 + (idx % 5) * 1.7;
+      const ang = idx * 1.28 + 0.35;
+      const rad = 5.2 + (idx % 6) * 2.95;
       actor.posX = Math.cos(ang) * rad;
       actor.posZ = Math.sin(ang) * rad;
-      actor.altitude = isStingray ? 1.35 + (idx % 2) * 0.55 : 2.1 + (idx % 4) * 0.68;
+      actor.altitude = isStingray ? 1.35 + (idx % 2) * 0.55 : 2.1 + (idx % 4) * 0.72;
       actor.headingY = ang + Math.PI * 0.5;
 
       this.fishes.push({
@@ -367,9 +368,9 @@ export class OceanFoodChainSystem {
         isStingray,
         state: idx % 5 === 0 ? 'approaching_kelp' : 'schooling',
         stateTimer: 4.5 + (idx % 5) * 2.5,
-        targetX: Math.cos(ang + 0.8) * rad,
+        targetX: Math.cos(ang + 0.9) * rad,
         targetY: actor.altitude,
-        targetZ: Math.sin(ang + 0.8) * rad,
+        targetZ: Math.sin(ang + 0.9) * rad,
         targetKelp: null,
         nibbleEmitTimer: 0,
         caughtBySharkIdx: -1,
@@ -377,10 +378,10 @@ export class OceanFoodChainSystem {
       });
     } else if (actor.modelType === 'hiu') {
       const ang = idx * Math.PI + 0.6;
-      const rad = 7.2 + idx * 2.2;
+      const rad = 11.5 + idx * 4.2;
       actor.posX = Math.cos(ang) * rad;
       actor.posZ = Math.sin(ang) * rad;
-      actor.altitude = 4.2 + idx * 0.75;
+      actor.altitude = 4.4 + idx * 0.85;
       actor.headingY = ang + Math.PI * 0.5;
 
       this.sharks.push({
@@ -395,11 +396,11 @@ export class OceanFoodChainSystem {
         cruiseY: actor.altitude,
       });
     } else if (actor.modelType === 'penyu') {
-      const ang = idx * 1.65 + 0.4;
-      const rad = 5.4 + (idx % 3) * 2.1;
+      const ang = idx * 1.95 + 0.4;
+      const rad = 8.4 + (idx % 3) * 4.6;
       actor.posX = Math.cos(ang) * rad;
       actor.posZ = Math.sin(ang) * rad;
-      actor.altitude = 2.7 + (idx % 3) * 0.65;
+      actor.altitude = 2.8 + (idx % 3) * 0.75;
       actor.headingY = ang + Math.PI * 0.5;
 
       this.turtles.push({
@@ -416,8 +417,8 @@ export class OceanFoodChainSystem {
       const carcassIdx = idx % Math.max(1, this.carcasses.length);
       const car = this.carcasses[carcassIdx];
       const ang = idx * 1.7 + 0.4;
-      actor.posX = (car ? car.x : 0) + Math.cos(ang) * (2.4 + (idx % 2) * 1.4);
-      actor.posZ = (car ? car.z : 0) + Math.sin(ang) * (2.4 + (idx % 2) * 1.4);
+      actor.posX = (car ? car.x : 0) + Math.cos(ang) * (3.6 + (idx % 3) * 2.2);
+      actor.posZ = (car ? car.z : 0) + Math.sin(ang) * (3.6 + (idx % 3) * 2.2);
       actor.headingY = ang;
 
       this.crabs.push({
@@ -598,9 +599,9 @@ export class OceanFoodChainSystem {
       actor.posX += Math.cos(actor.headingY) * swimSpeed * dt;
       actor.posZ -= Math.sin(actor.headingY) * swimSpeed * dt;
       const radial = Math.hypot(actor.posX, actor.posZ);
-      if (radial > 15.5) {
-        actor.posX *= 15.5 / radial;
-        actor.posZ *= 15.5 / radial;
+      if (radial > 23.8) {
+        actor.posX *= 23.8 / radial;
+        actor.posZ *= 23.8 / radial;
       }
 
       const prevAlt = actor.altitude;
@@ -781,13 +782,13 @@ export class OceanFoodChainSystem {
             f.stateTimer = 7.5;
           } else {
             const ang = Math.random() * Math.PI * 2;
-            const rad = 2.5 + Math.random() * 9.5;
+            const rad = 4.2 + Math.random() * 17.5;
             f.targetX = Math.cos(ang) * rad;
             f.targetZ = Math.sin(ang) * rad;
             f.targetY = f.isStingray
-              ? 1.05 + Math.random() * 1.1
-              : 1.65 + Math.random() * 2.5;
-            f.stateTimer = 7.5 + Math.random() * 6.0;
+              ? 1.05 + Math.random() * 1.15
+              : 1.65 + Math.random() * 2.8;
+            f.stateTimer = 8.5 + Math.random() * 6.5;
           }
         }
         const dx = f.targetX - actor.posX;
@@ -801,9 +802,9 @@ export class OceanFoodChainSystem {
       actor.posX += Math.cos(actor.headingY) * speed * dt;
       actor.posZ -= Math.sin(actor.headingY) * speed * dt;
       const radial = Math.hypot(actor.posX, actor.posZ);
-      if (radial > 13.8) {
-        actor.posX *= 13.8 / radial;
-        actor.posZ *= 13.8 / radial;
+      if (radial > 22.8) {
+        actor.posX *= 22.8 / radial;
+        actor.posZ *= 22.8 / radial;
       }
 
       const prevAlt = actor.altitude;
@@ -983,8 +984,8 @@ export class OceanFoodChainSystem {
             cr.state = 'pausing';
             cr.stateTimer = 4.5 + Math.random() * 3.5;
             const ang = Math.random() * Math.PI * 2;
-            cr.wanderX = Math.cos(ang) * (3 + Math.random() * 5);
-            cr.wanderZ = Math.sin(ang) * (3 + Math.random() * 5);
+            cr.wanderX = Math.cos(ang) * (6.0 + Math.random() * 12.5);
+            cr.wanderZ = Math.sin(ang) * (6.0 + Math.random() * 12.5);
           }
         } else {
           const travelYaw = Math.atan2(-dz, dx);
@@ -1134,10 +1135,10 @@ function buildTerrestrialCarcassMesh(hideHex: number, fleshHex: number): THREE.G
 }
 
 function clampToMountainBank(x: number, z: number, bankSide: 1 | -1): { x: number; z: number } {
-  const cz = THREE.MathUtils.clamp(z, -11.5, 11.5);
+  const cz = THREE.MathUtils.clamp(z, -21.0, 21.0);
   const rcx = mountainRiverCenterX(cz);
-  const minEdge = mountainRiverHalfWidth(cz) + 1.35;
-  const maxEdge = 11.8;
+  const minEdge = mountainRiverHalfWidth(cz) + 1.4;
+  const maxEdge = 21.5;
   let cx = x;
   if (bankSide > 0) {
     cx = THREE.MathUtils.clamp(cx, rcx + minEdge, maxEdge);
@@ -1147,14 +1148,17 @@ function clampToMountainBank(x: number, z: number, bankSide: 1 | -1): { x: numbe
   return { x: cx, z: cz };
 }
 
-function randomMountainBankSpot(bankSide: 1 | -1): { x: number; z: number } {
-  const z = -9.5 + Math.random() * 19.0;
+function randomMountainBankSpot(bankSide: 1 | -1, zBand?: number): { x: number; z: number } {
+  const z =
+    zBand !== undefined
+      ? THREE.MathUtils.clamp(zBand + (Math.random() - 0.5) * 6.5, -19.5, 19.5)
+      : -19.5 + Math.random() * 39.0;
   const rcx = mountainRiverCenterX(z);
-  const minEdge = mountainRiverHalfWidth(z) + 1.65;
+  const minEdge = mountainRiverHalfWidth(z) + 1.7;
   const x =
     bankSide > 0
-      ? rcx + minEdge + Math.random() * Math.max(1.8, 10.6 - (rcx + minEdge))
-      : rcx - minEdge - Math.random() * Math.max(1.8, 10.6 + (rcx - minEdge));
+      ? rcx + minEdge + Math.random() * Math.max(3.0, 20.5 - (rcx + minEdge))
+      : rcx - minEdge - Math.random() * Math.max(3.0, 20.5 + (rcx - minEdge));
   return clampToMountainBank(x, z, bankSide);
 }
 
@@ -1229,7 +1233,8 @@ export class MountainFoodChainSystem {
   public registerActor(actor: FoodChainActorRef, idx: number): void {
     if (actor.modelType === 'kambing') {
       const bankSide: 1 | -1 = idx % 2 === 0 ? 1 : -1;
-      const start = randomMountainBankSpot(bankSide);
+      const zBand = -16.0 + ((Math.floor(idx / 2) * 11.5) % 32.0);
+      const start = randomMountainBankSpot(bankSide, zBand);
       const next = randomMountainBankSpot(bankSide);
       actor.posX = start.x;
       actor.posZ = start.z;
@@ -1246,7 +1251,8 @@ export class MountainFoodChainSystem {
       });
     } else if (actor.modelType === 'rubah') {
       const bankSide: 1 | -1 = idx % 2 === 0 ? 1 : -1;
-      const start = randomMountainBankSpot(bankSide);
+      const zBand = -14.0 + ((Math.floor(idx / 2) * 14.0) % 28.0);
+      const start = randomMountainBankSpot(bankSide, zBand);
       const next = randomMountainBankSpot(bankSide);
       actor.posX = start.x;
       actor.posZ = start.z;
@@ -1272,8 +1278,8 @@ export class MountainFoodChainSystem {
       });
     } else if (actor.modelType === 'elang') {
       const ang = idx * Math.PI + 0.5;
-      const rad = 9.2 + idx * 2.0;
-      const baseAlt = 7.4 + idx * 1.2;
+      const rad = 14.5 + idx * 4.0;
+      const baseAlt = 8.2 + idx * 1.4;
       actor.posX = Math.cos(ang) * rad;
       actor.posZ = Math.sin(ang) * rad;
       actor.altitude = baseAlt;
@@ -1366,7 +1372,7 @@ export class MountainFoodChainSystem {
         );
         if (fox.state === 'patrolling' && fox.huntCooldown <= 0 && !otherFoxHunting) {
           let bestIdx = -1;
-          let bestDist = 14.5;
+          let bestDist = 20.5;
           for (let g = 0; g < this.goats.length; g++) {
             const goat = this.goats[g];
             if (!goat.actor.active || goat.bankSide !== fox.bankSide) continue;
@@ -1855,7 +1861,21 @@ type ScorpionState =
   | 'dueling_break'
   | 'caught_by_fennec'
   | 'respawning';
-type FennecState = 'trotting' | 'stalking' | 'chasing' | 'pouncing' | 'feeding' | 'foraging_flora' | 'respawning';
+type FennecState =
+  | 'idle'
+  | 'turning'
+  | 'trotting'
+  | 'running_play'
+  | 'sitting'
+  | 'lying'
+  | 'sleeping'
+  | 'interacting'
+  | 'stalking'
+  | 'chasing'
+  | 'pouncing'
+  | 'feeding'
+  | 'foraging_flora'
+  | 'respawning';
 type CoyoteState = 'patrolling' | 'stalking' | 'chasing' | 'pouncing' | 'feeding' | 'cooldown';
 type DesertEagleState =
   | 'soaring'
@@ -1939,6 +1959,18 @@ interface FennecAgent {
   targetIdx: number;
   goalX: number;
   goalZ: number;
+  currentSpeed: number;
+  walkSpeedTier: number; // slow stroll (~1.05), medium walk (~1.65), brisk trot (~2.25)
+  turnPhaseTime: number;
+  turnTargetHeading: number;
+  turnNextState: 'trotting' | 'running_play' | 'interacting';
+  restCooldown: number;
+  attentionX: number;
+  attentionY: number;
+  attentionZ: number;
+  attentionTimer: number;
+  interactPulse: number;
+  interactShiftDone: boolean;
   pounceStartX: number;
   pounceStartZ: number;
   pounceEndX: number;
@@ -1994,13 +2026,13 @@ interface DesertEagleAgent {
 }
 
 function clampDesertDryLand(x: number, z: number): { x: number; z: number } {
-  let cx = THREE.MathUtils.clamp(x, -14.2, 14.2);
-  let cz = THREE.MathUtils.clamp(z, -14.2, 14.2);
-  // Keep strictly outside desert oasis pond at (3.2, 2.0), radius 5.3m
+  let cx = THREE.MathUtils.clamp(x, -23.0, 23.0);
+  let cz = THREE.MathUtils.clamp(z, -23.0, 23.0);
+  // Keep strictly outside desert oasis pond at (3.2, 2.0), radius 5.4m
   const dx = cx - 3.2;
   const dz = cz - 2.0;
   const distSq = dx * dx + dz * dz;
-  const minR = 5.3;
+  const minR = 5.4;
   if (distSq < minR * minR) {
     const dist = Math.sqrt(distSq);
     const nx = dist > 0.001 ? dx / dist : -1;
@@ -2011,15 +2043,25 @@ function clampDesertDryLand(x: number, z: number): { x: number; z: number } {
   return { x: cx, z: cz };
 }
 
-function randomDesertDrySpot(minRad = 3.2, maxRad = 12.2): { x: number; z: number } {
-  for (let tries = 0; tries < 10; tries++) {
-    const ang = Math.random() * Math.PI * 2;
-    const rad = minRad + Math.random() * (maxRad - minRad);
+function randomDesertDrySpot(
+  minRad = 5.0,
+  maxRad = 21.5,
+  sectorAngle?: number,
+): { x: number; z: number } {
+  // Automatically map roaming ranges onto the broad 22m desert dune expanse
+  const effMin = Math.max(5.2, minRad * 1.45);
+  const effMax = Math.min(22.2, Math.max(20.5, maxRad * 1.75));
+  for (let tries = 0; tries < 14; tries++) {
+    const ang =
+      sectorAngle !== undefined && tries < 8
+        ? sectorAngle + (Math.random() - 0.5) * 0.95
+        : Math.random() * Math.PI * 2;
+    const rad = effMin + Math.sqrt(Math.random()) * Math.max(2.0, effMax - effMin);
     const x = Math.cos(ang) * rad;
     const z = Math.sin(ang) * rad;
-    if (Math.hypot(x - 3.2, z - 2.0) >= 5.6) return { x, z };
+    if (Math.hypot(x - 3.2, z - 2.0) >= 5.8) return { x, z };
   }
-  return { x: -7.5, z: -4.5 };
+  return { x: -13.5, z: -9.5 };
 }
 
 export class DesertFoodChainSystem {
@@ -2046,6 +2088,7 @@ export class DesertFoodChainSystem {
     perchedWeight: 0,
     feedWeight: 0,
   };
+  private fennecHint: FennecBehaviorHint = {};
   private _bezTmp = new THREE.Vector3();
 
   constructor(producers: FoodChainProducerRef[], lowPower = false) {
@@ -2097,13 +2140,16 @@ export class DesertFoodChainSystem {
   }
 
   public registerActor(actor: FoodChainActorRef, idx: number): void {
-    const start = randomDesertDrySpot(4.0, 11.5);
-    const next = randomDesertDrySpot(3.5, 11.5);
+    // Distribute every species across distinct angular sectors of the broad desert landscape
+    const speciesOffset = actor.modelType.charCodeAt(0) * 0.43 + actor.modelType.length * 0.27;
+    const sectorAng = idx * 1.55 + speciesOffset;
+    const start = randomDesertDrySpot(4.5, 12.2, sectorAng);
+    const next = randomDesertDrySpot(4.5, 12.2);
 
     if (actor.modelType === 'unta') {
-      const cactus = this.cacti.length > 0 ? this.cacti[idx % this.cacti.length] : null;
-      actor.posX = cactus ? clampDesertDryLand(cactus.x + 2.8, cactus.z + 1.5).x : start.x;
-      actor.posZ = cactus ? clampDesertDryLand(cactus.x + 2.8, cactus.z + 1.5).z : start.z;
+      const cactus = this.cacti.length > 0 ? this.cacti[(idx * 3) % this.cacti.length] : null;
+      actor.posX = idx === 0 && cactus ? clampDesertDryLand(cactus.x + 2.8, cactus.z + 1.5).x : start.x;
+      actor.posZ = idx === 0 && cactus ? clampDesertDryLand(cactus.x + 2.8, cactus.z + 1.5).z : start.z;
       actor.headingY = cactus ? Math.atan2(-(cactus.z - actor.posZ), cactus.x - actor.posX) : 0;
       this.camels.push({
         actor,
@@ -2156,8 +2202,11 @@ export class DesertFoodChainSystem {
         goalZ: next.z,
       });
     } else if (actor.modelType === 'kalajengking') {
-      // Spawn scorpions near western/southern dry sand so territorial duels happen clearly in view
-      const scSpot = clampDesertDryLand(-5.2 + (idx % 2) * 3.4, -3.6 + (idx % 2) * 2.1);
+      // Spread scorpions across wide western/southern dunes (first pair within natural territorial duel range)
+      const scSpot =
+        idx < 2
+          ? clampDesertDryLand(-10.8 + idx * 4.2, -7.4 + idx * 2.8)
+          : start;
       actor.posX = scSpot.x;
       actor.posZ = scSpot.z;
       actor.headingY = Math.atan2(-(next.z - scSpot.z), next.x - scSpot.x);
@@ -2184,17 +2233,32 @@ export class DesertFoodChainSystem {
       actor.posX = start.x;
       actor.posZ = start.z;
       actor.headingY = Math.atan2(-(next.z - start.z), next.x - start.x);
+      // Stagger initial behaviors so multiple desert Fennecs feel alive & non-repetitive immediately
+      const initState: FennecState = idx % 3 === 1 ? 'sitting' : idx % 3 === 2 ? 'idle' : 'trotting';
+      const initWalkTier = idx % 2 === 0 ? 1.55 : 1.18;
       this.fennecs.push({
         actor,
         idx,
-        state: 'trotting',
-        stateTimer: 4.5 + idx * 1.8,
-        huntCooldown: 8.0 + idx * 12.0,
+        state: initState,
+        stateTimer: initState === 'sitting' ? 6.5 : initState === 'idle' ? 3.8 : 5.2 + idx * 1.4,
+        huntCooldown: 12.0 + idx * 14.0,
         dietCycle: idx % 3,
         targetKind: 'none',
         targetIdx: -1,
         goalX: next.x,
         goalZ: next.z,
+        currentSpeed: initState === 'trotting' ? initWalkTier * 0.7 : 0,
+        walkSpeedTier: initWalkTier,
+        turnPhaseTime: 0,
+        turnTargetHeading: actor.headingY,
+        turnNextState: 'trotting',
+        restCooldown: initState === 'sitting' ? 24.0 : 12.0 + idx * 5.0,
+        attentionX: next.x,
+        attentionY: 0.4,
+        attentionZ: next.z,
+        attentionTimer: 0,
+        interactPulse: 0,
+        interactShiftDone: false,
         pounceStartX: start.x,
         pounceStartZ: start.z,
         pounceEndX: start.x,
@@ -2238,8 +2302,8 @@ export class DesertFoodChainSystem {
         stateTimer: 5.5,
         huntCooldown: 10.5 + idx * 14.0,
         soarAngle: ang,
-        soarRadius: 9.0 + idx * 2.0,
-        soarAlt: 7.4 + idx * 1.2,
+        soarRadius: 15.0 + idx * 4.2,
+        soarAlt: 8.2 + idx * 1.4,
         preyKind: 'none',
         preyIdx: -1,
         nextCycleIdx: idx % 3, // Eagle 0 starts scavenging fennec leftover, Eagle 1 hunts jackrabbit/rat!
@@ -2965,7 +3029,9 @@ export class DesertFoodChainSystem {
     }
 
     // ------------------------------------------------------------------
-    // 4. RUBAH FENNEC (Omnivorous Fennec Fox) — Hunts Kangaroo Rat, Scorpion, & Leaves Scraps!
+    // 4. RUBAH FENNEC (Articulated Omnivorous Fennec Fox)
+    //    Full Natural State Machine: IDLE, TURN, WALK (multi-speed), RUN,
+    //    SIT, LIE, SLEEP, INTERACTION + Desert Omnivore Hunting/Foraging!
     // ------------------------------------------------------------------
     for (let i = 0; i < this.fennecs.length; i++) {
       const fn = this.fennecs[i];
@@ -2975,13 +3041,14 @@ export class DesertFoodChainSystem {
         fn.stateTimer -= dt;
         actor.group.visible = false;
         if (fn.stateTimer <= 0) {
-          const spot = randomDesertDrySpot(4.5, 12.0);
+          const spot = randomDesertDrySpot(4.5, 16.0);
           actor.posX = spot.x;
           actor.posZ = spot.z;
           actor.currentScale = 0.02;
-          fn.state = 'trotting';
-          fn.stateTimer = 6.0;
-          fn.huntCooldown = 12.0 + Math.random() * 6.0;
+          fn.currentSpeed = 0;
+          fn.state = 'idle';
+          fn.stateTimer = 3.2 + Math.random() * 2.0;
+          fn.huntCooldown = 14.0 + Math.random() * 6.0;
         }
         continue;
       }
@@ -2993,20 +3060,32 @@ export class DesertFoodChainSystem {
       actor.group.scale.setScalar(actor.currentScale);
 
       fn.huntCooldown = Math.max(0, fn.huntCooldown - dt);
+      fn.restCooldown = Math.max(0, fn.restCooldown - dt);
+      fn.attentionTimer = Math.max(0, fn.attentionTimer - dt);
+      fn.interactPulse = Math.max(0, fn.interactPulse - dt * 1.45);
       fn.stateTimer -= dt;
 
-      let moveSpeed = 1.85 * speedBoost;
+      const prevHeading = actor.headingY;
+      const prevSpeed = fn.currentSpeed;
+
+      let targetSpeed = 0;
       let desiredHeading = actor.headingY;
+      let turnResponsiveness = 4.2;
+      let turnAnticipationRad = 0;
       let jumpArcY = 0;
+      let locoState: FennecLocomotionState = 'idle';
+      let alertness = 0.15;
+
       const hint = this.poseHint;
       hint.walkWeight = 0;
       hint.runWeight = 0;
       hint.stalkWeight = 0;
+      hint.idleWeight = 0;
       hint.pounceWeight = 0;
       hint.feedWeight = 0;
       hint.grazeWeight = 0;
       hint.collapsedWeight = 0;
-      hint.headYaw = Math.sin(t * 2.4 + fn.idx) * 0.24;
+      hint.headYaw = 0;
 
       const isScorpionDueling = (st: ScorpionState) =>
         st === 'dueling_approach' || st === 'dueling_clash' || st === 'dueling_break';
@@ -3053,143 +3132,351 @@ export class DesertFoodChainSystem {
         fn.targetIdx = -1;
       };
 
-      if (fn.state === 'trotting') {
+      const startMoveToward = (
+        gx: number,
+        gz: number,
+        nextMode: 'trotting' | 'running_play',
+      ) => {
+        fn.goalX = gx;
+        fn.goalZ = gz;
+        const h = Math.atan2(-(gz - actor.posZ), gx - actor.posX);
+        const angErr = Math.abs(wrapAngleDiff(h, actor.headingY));
+        // Natural turn anticipation: if new direction is > 36 deg off, look first then pivot smoothly!
+        if (angErr > 0.62 && fn.currentSpeed < 1.2) {
+          fn.state = 'turning';
+          fn.turnTargetHeading = h;
+          fn.turnPhaseTime = 0;
+          fn.turnNextState = nextMode;
+          fn.stateTimer = 1.35;
+        } else {
+          fn.state = nextMode;
+          if (nextMode === 'running_play') {
+            fn.stateTimer = 2.4 + Math.random() * 1.4;
+          } else {
+            // Varied walking speeds: slow curious stroll, natural desert walk, or brisk trot
+            const tierRoll = Math.random();
+            fn.walkSpeedTier =
+              tierRoll < 0.34 ? 1.05 + Math.random() * 0.2 : tierRoll < 0.74 ? 1.55 + Math.random() * 0.25 : 2.15 + Math.random() * 0.28;
+            fn.stateTimer = 4.6 + Math.random() * 3.8;
+          }
+        }
+      };
+
+      const tryStartOmnivoreHunt = (): boolean => {
+        if (fn.huntCooldown > 0) return false;
+        const mode = fn.dietCycle % 3;
+        let found = false;
+
+        if (mode === 0 || mode === 1) {
+          if (this.globalPredationCooldown <= 0) {
+            fn.dietCycle++;
+            const tryScorpionFirst = mode === 1;
+            const pickScorpion = () => {
+              let best = -1;
+              let bestD = 14.0;
+              for (let s = 0; s < this.scorpions.length; s++) {
+                const sc = this.scorpions[s];
+                if (
+                  !sc.actor.active ||
+                  sc.state === 'caught_by_fennec' ||
+                  sc.state === 'respawning' ||
+                  isScorpionDueling(sc.state)
+                ) {
+                  continue;
+                }
+                if (sc.claimedByFennecIdx !== -1 && sc.claimedByFennecIdx !== i) continue;
+                const d = Math.hypot(sc.actor.posX - actor.posX, sc.actor.posZ - actor.posZ);
+                if (d < bestD) {
+                  bestD = d;
+                  best = s;
+                }
+              }
+              if (best !== -1) {
+                fn.targetKind = 'scorpion';
+                fn.targetIdx = best;
+                this.scorpions[best].claimedByFennecIdx = i;
+                fn.state = 'stalking';
+                fn.stateTimer = 5.0;
+                found = true;
+              }
+            };
+            const pickRat = () => {
+              let best = -1;
+              let bestD = 15.0;
+              for (let r = 0; r < this.rats.length; r++) {
+                const rt = this.rats[r];
+                if (
+                  !rt.actor.active ||
+                  rt.state === 'caught' ||
+                  rt.state === 'caught_by_eagle' ||
+                  rt.state === 'respawning'
+                ) {
+                  continue;
+                }
+                if (rt.claimedBy && rt.claimedBy !== `fennec_${i}`) continue;
+                const d = Math.hypot(rt.actor.posX - actor.posX, rt.actor.posZ - actor.posZ);
+                if (d < bestD) {
+                  bestD = d;
+                  best = r;
+                }
+              }
+              if (best !== -1) {
+                fn.targetKind = 'rat';
+                fn.targetIdx = best;
+                this.rats[best].claimedBy = `fennec_${i}`;
+                fn.state = 'stalking';
+                fn.stateTimer = 5.0;
+                found = true;
+              }
+            };
+
+            if (tryScorpionFirst) {
+              pickScorpion();
+              if (!found) pickRat();
+            } else {
+              pickRat();
+              if (!found) pickScorpion();
+            }
+            if (found) {
+              this.globalPredationCooldown = 8.5 + Math.random() * 6.0;
+            } else {
+              fn.huntCooldown = 5.5;
+            }
+          }
+        } else if (!noProducers && this.cacti.length > 0) {
+          fn.dietCycle++;
+          fn.targetKind = 'flora';
+          fn.targetIdx = Math.floor(Math.random() * this.cacti.length);
+          fn.state = 'foraging_flora';
+          fn.stateTimer = 7.5;
+          found = true;
+        } else {
+          fn.dietCycle++;
+          fn.huntCooldown = 5.5;
+        }
+        return found;
+      };
+
+      // ---- STATE MACHINE EVALUATION ----
+      if (fn.state === 'idle') {
+        locoState = 'idle';
+        hint.idleWeight = 1;
+        targetSpeed = 0;
+        alertness = 0.28;
+
+        if (fn.stateTimer <= 0) {
+          if (!tryStartOmnivoreHunt()) {
+            const roll = Math.random();
+            if (fn.restCooldown <= 0 && roll < 0.34) {
+              // Transition naturally from standing idle into sitting rest
+              fn.state = 'sitting';
+              fn.stateTimer = 5.8 + Math.random() * 4.5;
+              fn.restCooldown = 26.0 + Math.random() * 14.0;
+            } else if (roll < 0.5) {
+              // Energetic desert sprint burst across dunes!
+              const next = randomDesertDrySpot(5.0, 20.5);
+              startMoveToward(next.x, next.z, 'running_play');
+            } else {
+              // Exploratory walk across wide desert area
+              const next = randomDesertDrySpot(4.0, 19.5);
+              startMoveToward(next.x, next.z, 'trotting');
+            }
+          }
+        }
+      } else if (fn.state === 'turning') {
+        fn.turnPhaseTime += dt;
+        const remain = wrapAngleDiff(fn.turnTargetHeading, actor.headingY);
+        turnAnticipationRad = remain;
+        alertness = 0.32;
+
+        // First 0.28s: head & giant ears lead the turn before body pivots!
+        if (fn.turnPhaseTime < 0.28) {
+          locoState = 'turn';
+          targetSpeed = 0;
+          turnResponsiveness = 0.65;
+          desiredHeading = fn.turnTargetHeading;
+        } else {
+          locoState = 'walk';
+          hint.walkWeight = 0.55;
+          targetSpeed = 0.42; // Gentle natural pivot step (no mechanical spin in place)
+          turnResponsiveness = 3.2;
+          desiredHeading = fn.turnTargetHeading;
+        }
+
+        if (Math.abs(remain) < 0.16 || fn.stateTimer <= 0) {
+          fn.state = fn.turnNextState;
+          if (fn.turnNextState === 'running_play') {
+            fn.stateTimer = 2.4 + Math.random() * 1.4;
+          } else if (fn.turnNextState === 'interacting') {
+            fn.stateTimer = 3.2 + Math.random() * 1.2;
+          } else {
+            const tierRoll = Math.random();
+            fn.walkSpeedTier =
+              tierRoll < 0.34 ? 1.05 + Math.random() * 0.2 : tierRoll < 0.74 ? 1.55 + Math.random() * 0.25 : 2.15 + Math.random() * 0.28;
+            fn.stateTimer = 4.6 + Math.random() * 3.6;
+          }
+        }
+      } else if (fn.state === 'trotting') {
+        locoState = 'walk';
         hint.walkWeight = 1;
         const dx = fn.goalX - actor.posX;
         const dz = fn.goalZ - actor.posZ;
         const dist = Math.hypot(dx, dz);
         desiredHeading = Math.atan2(-dz, dx);
-        if (dist < 1.2 || fn.stateTimer <= 0) {
-          const next = randomDesertDrySpot(3.5, 12.0);
-          fn.goalX = next.x;
-          fn.goalZ = next.z;
-          fn.stateTimer = 4.5 + Math.random() * 2.5;
+        turnAnticipationRad = wrapAngleDiff(desiredHeading, actor.headingY);
+        turnResponsiveness = 3.6;
+
+        // Smooth gradual deceleration when approaching destination (no sudden stop!)
+        const approachFactor = THREE.MathUtils.clamp((dist - 0.35) / 2.1, 0, 1);
+        const turnSlowdown = THREE.MathUtils.clamp(1 - Math.abs(turnAnticipationRad) * 0.38, 0.45, 1);
+        targetSpeed = fn.walkSpeedTier * speedBoost * approachFactor * turnSlowdown;
+
+        if (dist < 0.75 || fn.stateTimer <= 0) {
+          // Ease smoothly into organic idle pause instead of endlessly looping walks
+          fn.state = 'idle';
+          fn.stateTimer = 2.6 + Math.random() * 3.4;
+        } else if (fn.huntCooldown <= 0 && dist > 2.5) {
+          tryStartOmnivoreHunt();
         }
+      } else if (fn.state === 'running_play') {
+        locoState = 'run';
+        hint.runWeight = 1;
+        const dx = fn.goalX - actor.posX;
+        const dz = fn.goalZ - actor.posZ;
+        const dist = Math.hypot(dx, dz);
+        desiredHeading = Math.atan2(-dz, dx);
+        turnAnticipationRad = wrapAngleDiff(desiredHeading, actor.headingY);
+        turnResponsiveness = 4.6;
 
-        if (fn.huntCooldown <= 0) {
-          const mode = fn.dietCycle % 3;
-          let found = false;
+        const runCruise = (3.45 + (fn.idx % 2) * 0.35) * Math.max(1.0, speedBoost);
+        targetSpeed = runCruise * THREE.MathUtils.clamp((dist - 0.4) / 2.6, 0.35, 1);
+        alertness = 0.45;
 
-          if (mode === 0 || mode === 1) {
-            if (this.globalPredationCooldown <= 0) {
-              fn.dietCycle++;
-              const tryScorpionFirst = mode === 1;
-              const pickScorpion = () => {
-                let best = -1;
-                let bestD = 12.5;
-                for (let s = 0; s < this.scorpions.length; s++) {
-                  const sc = this.scorpions[s];
-                  if (
-                    !sc.actor.active ||
-                    sc.state === 'caught_by_fennec' ||
-                    sc.state === 'respawning' ||
-                    isScorpionDueling(sc.state)
-                  ) {
-                    continue;
-                  }
-                  if (sc.claimedByFennecIdx !== -1 && sc.claimedByFennecIdx !== i) continue;
-                  const d = Math.hypot(sc.actor.posX - actor.posX, sc.actor.posZ - actor.posZ);
-                  if (d < bestD) {
-                    bestD = d;
-                    best = s;
-                  }
-                }
-                if (best !== -1) {
-                  fn.targetKind = 'scorpion';
-                  fn.targetIdx = best;
-                  this.scorpions[best].claimedByFennecIdx = i;
-                  fn.state = 'stalking';
-                  fn.stateTimer = 4.5;
-                  found = true;
-                }
-              };
-              const pickRat = () => {
-                let best = -1;
-                let bestD = 13.5;
-                for (let r = 0; r < this.rats.length; r++) {
-                  const rt = this.rats[r];
-                  if (
-                    !rt.actor.active ||
-                    rt.state === 'caught' ||
-                    rt.state === 'caught_by_eagle' ||
-                    rt.state === 'respawning'
-                  ) {
-                    continue;
-                  }
-                  if (rt.claimedBy && rt.claimedBy !== `fennec_${i}`) continue;
-                  const d = Math.hypot(rt.actor.posX - actor.posX, rt.actor.posZ - actor.posZ);
-                  if (d < bestD) {
-                    bestD = d;
-                    best = r;
-                  }
-                }
-                if (best !== -1) {
-                  fn.targetKind = 'rat';
-                  fn.targetIdx = best;
-                  this.rats[best].claimedBy = `fennec_${i}`;
-                  fn.state = 'stalking';
-                  fn.stateTimer = 4.5;
-                  found = true;
-                }
-              };
-
-              if (tryScorpionFirst) {
-                pickScorpion();
-                if (!found) pickRat();
-              } else {
-                pickRat();
-                if (!found) pickScorpion();
-              }
-              if (found) {
-                this.globalPredationCooldown = 8.5 + Math.random() * 6.0;
-              } else {
-                fn.huntCooldown = 5.0;
-              }
-            }
-          } else if (!noProducers && this.cacti.length > 0) {
-            fn.dietCycle++;
-            fn.targetKind = 'flora';
-            fn.targetIdx = Math.floor(Math.random() * this.cacti.length);
-            fn.state = 'foraging_flora';
-            fn.stateTimer = 7.0;
-            found = true;
+        if (dist < 2.2 || fn.stateTimer <= 0) {
+          // Graceful run-to-walk deceleration transition (never snaps from full gallop to stop!)
+          fn.walkSpeedTier = 1.45;
+          fn.state = 'trotting';
+          fn.stateTimer = 2.0 + Math.random() * 1.4;
+        }
+      } else if (fn.state === 'sitting') {
+        locoState = 'sit';
+        targetSpeed = 0;
+        alertness = 0.24;
+        if (fn.stateTimer <= 0) {
+          const r = Math.random();
+          if (r < 0.56) {
+            // Settle down softly onto warm sand
+            fn.state = 'lying';
+            fn.stateTimer = 6.5 + Math.random() * 4.5;
           } else {
-            fn.dietCycle++;
-            fn.huntCooldown = 5.0;
+            // Stand smoothly back into calm idle
+            fn.state = 'idle';
+            fn.stateTimer = 2.2 + Math.random() * 2.0;
+          }
+        }
+      } else if (fn.state === 'lying') {
+        locoState = 'lie';
+        targetSpeed = 0;
+        alertness = 0.1;
+        if (fn.stateTimer <= 0) {
+          const r = Math.random();
+          if (r < 0.54) {
+            // Curl up & close eyelids into peaceful desert nap
+            fn.state = 'sleeping';
+            fn.stateTimer = 8.5 + Math.random() * 5.5;
+          } else {
+            // Rise gracefully back through sitting or standing idle
+            fn.state = r < 0.78 ? 'sitting' : 'idle';
+            fn.stateTimer = 2.8 + Math.random() * 2.0;
+          }
+        }
+      } else if (fn.state === 'sleeping') {
+        locoState = 'sleep';
+        targetSpeed = 0;
+        alertness = 0;
+        if (fn.stateTimer <= 0) {
+          // Wake gently via lying -> idle (never pops up instantly from sleep!)
+          fn.state = 'lying';
+          fn.stateTimer = 2.4 + Math.random() * 1.6;
+        }
+      } else if (fn.state === 'interacting') {
+        locoState = 'interact';
+        alertness = 0.85;
+        const dx = fn.attentionX - actor.posX;
+        const dz = fn.attentionZ - actor.posZ;
+        const distToUser = Math.hypot(dx, dz);
+        const faceHeading = Math.atan2(-dz, dx);
+        const faceErr = wrapAngleDiff(faceHeading, actor.headingY);
+
+        // Gently turn body partially toward observer while head & giant ears track cleanly!
+        desiredHeading = faceHeading;
+        turnAnticipationRad = faceErr;
+        turnResponsiveness = Math.abs(faceErr) > 0.75 ? 2.6 : 1.1;
+
+        // Optional brief curious/playful step aside if user taps very close
+        if (!fn.interactShiftDone && distToUser < 4.5 && fn.stateTimer < 2.2) {
+          fn.interactShiftDone = true;
+          const sidestepAng = faceHeading + (fn.idx % 2 === 0 ? 1.15 : -1.15);
+          const stepSpot = clampDesertDryLand(
+            actor.posX + Math.cos(sidestepAng) * 2.4,
+            actor.posZ - Math.sin(sidestepAng) * 2.4,
+          );
+          fn.goalX = stepSpot.x;
+          fn.goalZ = stepSpot.z;
+          fn.walkSpeedTier = 1.45;
+          fn.state = 'trotting';
+          fn.stateTimer = 2.5;
+        } else {
+          targetSpeed = Math.abs(faceErr) > 0.9 ? 0.36 : 0;
+          if (fn.stateTimer <= 0) {
+            fn.state = 'idle';
+            fn.stateTimer = 2.4 + Math.random() * 2.0;
           }
         }
       } else if (fn.state === 'foraging_flora') {
         const tgt = getTargetPos();
         if (!tgt.valid || fn.stateTimer <= 0) {
           releaseFennecClaim();
-          fn.state = 'trotting';
+          fn.state = 'idle';
+          fn.stateTimer = 2.6 + Math.random() * 2.0;
           fn.huntCooldown = 14.0 + Math.random() * 6.0;
         } else {
           const dx = tgt.x - actor.posX;
           const dz = tgt.z - actor.posZ;
           const dist = Math.hypot(dx, dz);
           desiredHeading = Math.atan2(-dz, dx);
+          turnAnticipationRad = wrapAngleDiff(desiredHeading, actor.headingY);
           if (dist < 1.35) {
+            locoState = 'forage';
             hint.grazeWeight = 1;
-            moveSpeed = 0;
+            targetSpeed = 0;
           } else {
+            locoState = 'walk';
             hint.walkWeight = 1;
-            moveSpeed = 1.8 * speedBoost;
+            targetSpeed = 1.65 * speedBoost * THREE.MathUtils.clamp((dist - 0.9) / 1.4, 0.25, 1);
           }
         }
       } else if (fn.state === 'stalking') {
         const tgt = getTargetPos();
         if (!tgt.valid || fn.stateTimer <= 0) {
           releaseFennecClaim();
-          fn.state = 'trotting';
+          fn.state = 'idle';
+          fn.stateTimer = 2.5 + Math.random() * 2.0;
           fn.huntCooldown = 9.0 + Math.random() * 4.0;
         } else {
+          locoState = 'stalk';
           hint.stalkWeight = 1;
-          moveSpeed = 1.25 * speedBoost;
+          alertness = 0.75;
+          targetSpeed = 1.15 * speedBoost;
           const dx = tgt.x - actor.posX;
           const dz = tgt.z - actor.posZ;
           const dist = Math.hypot(dx, dz);
           desiredHeading = Math.atan2(-dz, dx);
+          turnAnticipationRad = wrapAngleDiff(desiredHeading, actor.headingY);
+          fn.attentionX = tgt.x;
+          fn.attentionY = 0.22;
+          fn.attentionZ = tgt.z;
+          fn.attentionTimer = Math.max(fn.attentionTimer, 0.25);
           if (dist < 4.2) {
             fn.state = 'chasing';
             fn.stateTimer = 5.2;
@@ -3203,16 +3490,26 @@ export class DesertFoodChainSystem {
         const tgt = getTargetPos();
         if (!tgt.valid || fn.stateTimer <= 0) {
           releaseFennecClaim();
+          fn.walkSpeedTier = 1.45;
           fn.state = 'trotting';
+          fn.stateTimer = 2.5;
           fn.huntCooldown = 12.0 + Math.random() * 5.0;
         } else {
+          locoState = 'run';
           hint.runWeight = 1;
-          moveSpeed = 3.85 * Math.max(1.0, speedBoost);
+          alertness = 0.85;
+          targetSpeed = 3.85 * Math.max(1.0, speedBoost);
+          turnResponsiveness = 6.8;
           const dx = tgt.x - actor.posX;
           const dz = tgt.z - actor.posZ;
           const dist = Math.hypot(dx, dz);
           const flankAngle = fn.targetKind === 'scorpion' && dist > 1.7 ? 0.35 : 0;
           desiredHeading = Math.atan2(-dz, dx) + flankAngle;
+          turnAnticipationRad = wrapAngleDiff(desiredHeading, actor.headingY);
+          fn.attentionX = tgt.x;
+          fn.attentionY = 0.2;
+          fn.attentionZ = tgt.z;
+          fn.attentionTimer = Math.max(fn.attentionTimer, 0.25);
           if (dist < 1.85) {
             fn.state = 'pouncing';
             fn.pounceStartX = actor.posX;
@@ -3224,10 +3521,12 @@ export class DesertFoodChainSystem {
           }
         }
       } else if (fn.state === 'pouncing') {
+        locoState = 'pounce';
         fn.pounceTime += dt;
         const u = THREE.MathUtils.clamp(fn.pounceTime / fn.pounceDur, 0, 1);
         hint.pounceWeight = Math.sin(u * Math.PI);
-        moveSpeed = 0;
+        targetSpeed = 0;
+        fn.currentSpeed = 0;
         actor.posX = THREE.MathUtils.lerp(fn.pounceStartX, fn.pounceEndX, u);
         actor.posZ = THREE.MathUtils.lerp(fn.pounceStartZ, fn.pounceEndZ, u);
         jumpArcY = Math.sin(u * Math.PI) * 0.85;
@@ -3257,32 +3556,84 @@ export class DesertFoodChainSystem {
           fn.stateTimer = 5.0;
         }
       } else if (fn.state === 'feeding') {
+        locoState = 'feed';
         hint.feedWeight = 1;
-        moveSpeed = 0;
+        targetSpeed = 0;
         if (fn.stateTimer <= 0) {
           // Leave behind scraps of fennec's meal so desert eagles can swoop down & scavenge!
           this.spawnFennecLeftover(fn.killX, fn.killZ, 2.6);
           releaseFennecClaim();
-          fn.state = 'trotting';
+          fn.state = 'idle';
+          fn.stateTimer = 3.2 + Math.random() * 2.2;
           fn.huntCooldown = 24.0 + Math.random() * 14.0 + fn.idx * 5.0;
-          fn.stateTimer = 7.5;
         }
       }
 
-      const diff = wrapAngleDiff(desiredHeading, actor.headingY);
-      actor.headingY += diff * Math.min(1, (fn.state === 'chasing' ? 7.2 : 4.8) * dt);
-      if (moveSpeed > 0.001) {
-        actor.posX += Math.cos(actor.headingY) * moveSpeed * dt;
-        actor.posZ -= Math.sin(actor.headingY) * moveSpeed * dt;
+      // ---- SMOOTH KINEMATIC INTEGRATION (Gradual Acceleration, Deceleration & Turning) ----
+      const speedDamp = targetSpeed < fn.currentSpeed ? 4.6 : 3.8;
+      if (fn.state !== 'pouncing') {
+        fn.currentSpeed = THREE.MathUtils.damp(fn.currentSpeed, targetSpeed, speedDamp, dt);
+        if (fn.currentSpeed < 0.015 && targetSpeed === 0) fn.currentSpeed = 0;
       }
+
+      const headingDiff = wrapAngleDiff(desiredHeading, actor.headingY);
+      const isStaticRest = fn.state === 'sitting' || fn.state === 'lying' || fn.state === 'sleeping';
+      if (!isStaticRest && fn.state !== 'pouncing') {
+        actor.headingY += headingDiff * Math.min(1, turnResponsiveness * dt);
+      }
+
+      if (fn.currentSpeed > 0.005 && fn.state !== 'pouncing') {
+        actor.posX += Math.cos(actor.headingY) * fn.currentSpeed * dt;
+        actor.posZ -= Math.sin(actor.headingY) * fn.currentSpeed * dt;
+      }
+
       const dry = clampDesertDryLand(actor.posX, actor.posZ);
       actor.posX = dry.x;
       actor.posZ = dry.z;
       this.alignDesertGround(actor, jumpArcY, dt, true);
 
-      if (actor.parts) {
-        animateAnimalParts(actor.parts, t, fn.state === 'chasing' ? 1.45 : 1.0, hint);
+      // Compute local attention look-at angles (yaw & pitch) toward clicked point / user / prey
+      let lookYaw = 0;
+      let lookPitch = 0;
+      let attentionWeight = 0;
+      if (fn.attentionTimer > 0 && fn.state !== 'sleeping') {
+        const adx = fn.attentionX - actor.posX;
+        const adz = fn.attentionZ - actor.posZ;
+        const hDist = Math.hypot(adx, adz);
+        if (hDist > 0.15) {
+          const targetWorldYaw = Math.atan2(-adz, adx);
+          lookYaw = THREE.MathUtils.clamp(wrapAngleDiff(targetWorldYaw, actor.headingY), -1.15, 1.15);
+          const foxEyeY = actor.group.position.y + 0.52 * actor.currentScale;
+          lookPitch = THREE.MathUtils.clamp(Math.atan2(fn.attentionY - foxEyeY, Math.max(0.8, hDist)), -0.45, 0.5);
+          attentionWeight = THREE.MathUtils.clamp(fn.attentionTimer / 0.85, 0, 1);
+        }
       }
+
+      // If still decelerating from a walk/run into idle, keep walk blend proportional to ground speed
+      const finalLocoState: FennecLocomotionState =
+        locoState === 'idle' && fn.currentSpeed > 0.22 ? 'walk' : locoState;
+
+      const fh = this.fennecHint;
+      fh.dt = dt;
+      fh.state = finalLocoState;
+      fh.actualSpeed = fn.currentSpeed;
+      fh.walkIntensity = THREE.MathUtils.clamp(fn.currentSpeed / 2.25, 0, 1);
+      fh.runIntensity = finalLocoState === 'run' ? THREE.MathUtils.clamp(fn.currentSpeed / 3.6, 0, 1) : 0;
+      fh.turnRate = wrapAngleDiff(actor.headingY, prevHeading) / Math.max(0.004, dt);
+      fh.turnAnticipation = turnAnticipationRad;
+      fh.accel = (fn.currentSpeed - prevSpeed) / Math.max(0.004, dt);
+      fh.lookYaw = lookYaw;
+      fh.lookPitch = lookPitch;
+      fh.attentionWeight = attentionWeight;
+      fh.alertness = alertness;
+      fh.interactPulse = fn.interactPulse;
+
+      hint.fennecHint = fh;
+
+      if (actor.parts) {
+        animateAnimalParts(actor.parts, t, fn.state === 'chasing' || fn.state === 'running_play' ? 1.35 : 1.0, hint);
+      }
+      hint.fennecHint = undefined;
     }
 
     // ------------------------------------------------------------------
@@ -3369,7 +3720,7 @@ export class DesertFoodChainSystem {
         if (cy.state === 'patrolling' && cy.huntCooldown <= 0 && this.globalPredationCooldown <= 0) {
           const pickJackrabbit = () => {
             let best = -1;
-            let bestD = 14.5;
+            let bestD = 21.0;
             for (let j = 0; j < this.jackrabbits.length; j++) {
               const jr = this.jackrabbits[j];
               if (
@@ -3400,7 +3751,7 @@ export class DesertFoodChainSystem {
 
           const pickRat = () => {
             let best = -1;
-            let bestD = 14.0;
+            let bestD = 20.0;
             for (let r = 0; r < this.rats.length; r++) {
               const rt = this.rats[r];
               if (
@@ -4260,5 +4611,87 @@ export class DesertFoodChainSystem {
     }
 
     this.particles.update(dt);
+  }
+
+  /**
+   * Notifies Desert Fennec Foxes of a user click/tap in the 3D scene without altering camera or UI.
+   * - Tapping a Fennec Fox directly triggers a gentle attentive/curious reaction (wakes if resting,
+   *   turns head & giant ears toward the observer, perks posture).
+   * - Tapping another object or point in the desert causes nearby calm Fennecs to smoothly direct
+   *   their head and giant radar ears toward the tapped world point.
+   */
+  public notifyPointerInteraction(
+    worldPoint: THREE.Vector3,
+    clickedRoot: THREE.Object3D | null,
+    cameraPos: THREE.Vector3,
+  ): void {
+    for (let i = 0; i < this.fennecs.length; i++) {
+      const fn = this.fennecs[i];
+      const actor = fn.actor;
+      if (!actor.active || !actor.group.visible || fn.state === 'respawning' || fn.state === 'pouncing') {
+        continue;
+      }
+
+      // Determine whether this specific Fennec Fox was clicked/tapped
+      let isClickedFennec = false;
+      if (clickedRoot) {
+        let node: THREE.Object3D | null = clickedRoot;
+        while (node) {
+          if (node === actor.group) {
+            isClickedFennec = true;
+            break;
+          }
+          node = node.parent;
+        }
+      }
+
+      if (isClickedFennec) {
+        // Look attentively toward the user/camera with giant ears perked forward!
+        fn.attentionX = cameraPos.x;
+        fn.attentionY = Math.min(cameraPos.y, actor.group.position.y + 3.2);
+        fn.attentionZ = cameraPos.z;
+        fn.attentionTimer = 4.6;
+        fn.interactPulse = 1.0;
+        fn.interactShiftDone = false;
+
+        // Smoothly transition into attentive INTERACTION state (unless mid-kill/feeding)
+        if (fn.state !== 'feeding') {
+          if (fn.targetKind !== 'none') {
+            if (fn.targetKind === 'rat') {
+              const r = this.rats[fn.targetIdx];
+              if (r && r.claimedBy === `fennec_${i}`) r.claimedBy = '';
+            } else if (fn.targetKind === 'scorpion') {
+              const s = this.scorpions[fn.targetIdx];
+              if (s && s.claimedByFennecIdx === i) s.claimedByFennecIdx = -1;
+            }
+            fn.targetKind = 'none';
+            fn.targetIdx = -1;
+          }
+          fn.state = 'interacting';
+          fn.stateTimer = 3.8 + Math.random() * 1.4;
+        }
+      } else {
+        // Another desert object or sand spot was tapped: nearby calm Fennecs smoothly glance over
+        const dist = Math.hypot(worldPoint.x - actor.posX, worldPoint.z - actor.posZ);
+        if (dist < 24.0 && fn.state !== 'chasing' && fn.state !== 'feeding') {
+          if (fn.state === 'sleeping') {
+            // Only stir gently from deep sleep if the tap was very close
+            if (dist < 5.5) {
+              fn.state = 'lying';
+              fn.stateTimer = 3.4;
+              fn.attentionX = worldPoint.x;
+              fn.attentionY = worldPoint.y + 0.35;
+              fn.attentionZ = worldPoint.z;
+              fn.attentionTimer = 3.2;
+            }
+          } else {
+            fn.attentionX = worldPoint.x;
+            fn.attentionY = worldPoint.y + 0.35;
+            fn.attentionZ = worldPoint.z;
+            fn.attentionTimer = 3.0 + Math.random() * 1.5;
+          }
+        }
+      }
+    }
   }
 }

@@ -417,10 +417,10 @@ export function computeUnderwaterDepthProfile(
 
   const baseFogDensity =
     depthFactor < 0.35
-      ? THREE.MathUtils.lerp(0.0155, 0.0225, depthFactor / 0.35)
+      ? THREE.MathUtils.lerp(0.0105, 0.0155, depthFactor / 0.35)
       : depthFactor < 0.72
-        ? THREE.MathUtils.lerp(0.0225, 0.0315, (depthFactor - 0.35) / 0.37)
-        : THREE.MathUtils.lerp(0.0315, 0.041, (depthFactor - 0.72) / 0.28);
+        ? THREE.MathUtils.lerp(0.0155, 0.023, (depthFactor - 0.35) / 0.37)
+        : THREE.MathUtils.lerp(0.023, 0.032, (depthFactor - 0.72) / 0.28);
 
   return {
     depthFactor,

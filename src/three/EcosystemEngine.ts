@@ -194,29 +194,30 @@ interface EnergyParticle {
 
 // Verified 100%-dry sunlit forest trails in Hutan Tropis (min terrain height > +0.26m, water at -0.22m)
 const HUTAN_CHASE_LOOP: Array<[number, number]> = [
-  [5.5, 10.5],
-  [10.8, 9.2],
-  [13.5, 4.2],
-  [13.4, -2.5],
-  [10.6, -6.5],
-  [8.2, -2.0],
-  [6.8, 4.0],
+  [6.2, 13.8],
+  [14.2, 11.8],
+  [18.8, 5.4],
+  [18.5, -4.2],
+  [13.4, -9.8],
+  [9.4, -3.2],
+  [7.8, 5.2],
 ];
 
 const HUTAN_MEADOW_LOOP: Array<[number, number]> = [
-  [-5.5, 14.4],
-  [1.2, 13.5],
-  [7.2, 13.0],
-  [8.2, 15.6],
-  [1.0, 16.0],
-  [-5.2, 16.0],
+  [-9.5, 17.5],
+  [0.5, 16.5],
+  [9.8, 15.8],
+  [11.4, 20.5],
+  [0.8, 21.4],
+  [-8.8, 20.8],
 ];
 
 // Module-scope scratch math & color objects (ZERO GC allocations inside requestAnimationFrame)
 const _scratchVec3 = new THREE.Vector3();
 const _scratchNextVec3 = new THREE.Vector3();
 const _scratchTanVec3 = new THREE.Vector3();
-const _targetCamPos = new THREE.Vector3(17, 10, 17);
+const _navFwdVec = new THREE.Vector3();
+const _targetCamPos = new THREE.Vector3(21, 12, 21);
 const _targetCamLook = new THREE.Vector3(0, 1.4, 0);
 const _fogColorTarget = new THREE.Color();
 const _skyColorTarget = new THREE.Color();
@@ -332,6 +333,8 @@ export class EcosystemEngine {
   private unsubscribeAssets: (() => void) | null = null;
 
   // Raycasting
+  private desertGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private desertTapPoint = new THREE.Vector3();
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private pointerDownPos = { x: 0, y: 0 };
@@ -393,16 +396,17 @@ export class EcosystemEngine {
     this.scene.environmentIntensity = 0.72;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 220);
-    this.camera.position.set(17, 10, 17);
+    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.2, 300);
+    this.camera.position.set(21, 12, 21);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.065;
     this.controls.rotateSpeed = 0.85;
+    this.controls.screenSpacePanning = false;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
-    this.controls.minDistance = 6.0;
-    this.controls.maxDistance = 36;
+    this.controls.minDistance = 5.0;
+    this.controls.maxDistance = 48;
     this.controls.target.set(0, 1.4, 0);
     this.controls.addEventListener('start', () => {
       this.camTransitionActive = false;
@@ -422,8 +426,8 @@ export class EcosystemEngine {
     this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.keyLight.shadow.radius = 4.0;
     this.keyLight.shadow.camera.near = 2;
-    this.keyLight.shadow.camera.far = 76;
-    const d = 22;
+    this.keyLight.shadow.camera.far = 105;
+    const d = 32;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
@@ -747,12 +751,15 @@ export class EcosystemEngine {
   public setFpMoveInput(fwd: number, strafe: number): void {
     this.fpTouchMove.fwd = fwd;
     this.fpTouchMove.strafe = strafe;
+    if (fwd !== 0 || strafe !== 0) {
+      this.camTransitionActive = false;
+    }
   }
 
   private initFirstPersonPose(): void {
     const isHutan = this.currentSceneId === 'hutan';
-    const startX = isHutan ? 12.2 : 11.2;
-    const startZ = isHutan ? 12.6 : 11.2;
+    const startX = isHutan ? 15.2 : 14.2;
+    const startZ = isHutan ? 15.6 : 14.2;
     const groundY = groundHeightAt(this.currentSceneId, startX, startZ);
     this.fpPos.set(startX, groundY + 1.68, startZ);
 
@@ -789,21 +796,20 @@ export class EcosystemEngine {
     if (this.currentSceneId === 'piramida') {
       this.moveCameraTo([14.5, 9.2, 15.5], [0, 4.0, 0]);
     } else if (this.currentSceneId === 'hutan') {
-      // Clear elevated rainforest perspective framing Deer bank, shimmering river channel, & Tiger bank without blocking trunks
-      this.moveCameraTo([12.8, 5.4, 14.8], [0.5, 1.3, 0.5]);
+      // Wide clear elevated rainforest panorama framing both banks, winding river, & spread-out wildlife
+      this.moveCameraTo([16.5, 7.6, 18.8], [0.4, 1.35, 0.4]);
     } else if (this.currentSceneId === 'laut') {
-      // Immersive mid-water diving perspective beneath rippling sunlit surface, overlooking coral reefs, swaying kelp, & marine life
-      this.moveCameraTo([13.8, 4.6, 14.2], [0, 1.0, 0]);
+      // Wide clear underwater panorama overlooking broad coral reefs, kelp forests, sharks, turtles, & schools of fish
+      this.moveCameraTo([17.2, 6.2, 17.8], [0, 1.2, 0]);
     } else if (this.currentSceneId === 'sawah') {
-      // Scenic elevated Indonesian terraced-paddy perspective framing foreground bunds/rice/wildlife,
-      // middle-ground stepped water & green terraces, northern terasering amphitheater, coconut palms, & misty mountains
-      this.moveCameraTo([13.8, 7.6, 15.8], [0, 1.35, -2.5]);
+      // Panoramic Indonesian terraced-paddy vista overlooking wide foreground & midground terraces, irrigation stream, & wildlife
+      this.moveCameraTo([16.8, 9.2, 19.2], [0, 1.35, -1.8]);
     } else if (this.currentSceneId === 'pegunungan') {
-      // Scenic alpine valley perspective framing foreground mossy boulders & 3D ferns, winding translucent mountain river,
-      // diverse forest flanks, wildlife trails, & multi-layered misty mountain peaks in the distance
-      this.moveCameraTo([10.4, 5.4, 16.4], [-0.8, 2.0, -4.5]);
+      // Expansive alpine valley vista framing wide mossy banks, meandering clear mountain river, wildlife, & layered peaks
+      this.moveCameraTo([13.5, 7.4, 21.0], [-0.6, 2.1, -3.5]);
     } else {
-      this.moveCameraTo([17.5, 10.5, 17.5], [0, 1.4, 0]);
+      // Broad desert vista spanning sweeping sand dunes, oasis, cacti, & widely dispersed desert fauna
+      this.moveCameraTo([21.5, 12.2, 21.5], [0, 1.4, 0]);
     }
   }
 
@@ -891,8 +897,8 @@ export class EcosystemEngine {
     this.activeWorldGroup.add(terrain);
 
     this.controls.minDistance =
-      sceneId === 'sawah' ? 2.6 : sceneId === 'hutan' ? 3.8 : sceneId === 'laut' ? 3.6 : 6.5;
-    this.controls.maxDistance = sceneId === 'hutan' ? 23.0 : sceneId === 'laut' ? 30.0 : 36.0;
+      sceneId === 'sawah' ? 2.6 : sceneId === 'hutan' ? 3.8 : sceneId === 'laut' ? 3.6 : 5.5;
+    this.controls.maxDistance = sceneId === 'hutan' ? 34.0 : sceneId === 'laut' ? 42.0 : 48.0;
 
     if (sceneId === 'piramida') {
       if (this.cameraMode === 'fp') {
@@ -919,13 +925,15 @@ export class EcosystemEngine {
       if (this.cameraMode === 'fp') {
         this.initFirstPersonPose();
       } else if (sceneId === 'hutan') {
-        this.moveCameraTo([12.8, 5.4, 14.8], [0.5, 1.3, 0.5]);
+        this.moveCameraTo([16.5, 7.6, 18.8], [0.4, 1.35, 0.4]);
       } else if (sceneId === 'laut') {
-        this.moveCameraTo([13.8, 4.6, 14.2], [0, 1.0, 0]);
+        this.moveCameraTo([17.2, 6.2, 17.8], [0, 1.2, 0]);
       } else if (sceneId === 'sawah') {
-        this.moveCameraTo([12.8, 5.8, 13.4], [0, 0.9, 2.2]);
+        this.moveCameraTo([16.8, 9.2, 19.2], [0, 1.35, -1.8]);
+      } else if (sceneId === 'pegunungan') {
+        this.moveCameraTo([13.5, 7.4, 21.0], [-0.6, 2.1, -3.5]);
       } else {
-        this.moveCameraTo([17.5, 10.5, 17.5], [0, 1.4, 0]);
+        this.moveCameraTo([21.5, 12.2, 21.5], [0, 1.4, 0]);
       }
     }
   }
@@ -1005,16 +1013,16 @@ export class EcosystemEngine {
 
     const isBlockedHutanTreeSpot = (tx: number, tz: number): boolean => {
       const r = Math.hypot(tx, tz);
-      // Keep the entire central wildlife valley & riverbanks clear so animals are unobstructed from every angle
-      if (r < 11.4 || r > 18.8) return true;
+      // Keep the entire broad central wildlife valley & riverbanks clear so spread-out animals remain unobstructed
+      if (r < 13.5 || r > 24.5) return true;
       if (groundHeightAt('hutan', tx, tz) < -0.02) return true;
       // Keep foreground default-camera viewing corridor completely free of blocking tree trunks
-      const camX = 12.8;
-      const camZ = 14.8;
+      const camX = 16.5;
+      const camZ = 18.8;
       const segLenSq = camX * camX + camZ * camZ;
       const tProj = THREE.MathUtils.clamp((tx * camX + tz * camZ) / segLenSq, 0, 1);
       const perpDist = Math.hypot(tx - camX * tProj, tz - camZ * tProj);
-      if (perpDist < 4.4) return true;
+      if (perpDist < 5.0) return true;
       for (let s = 0; s < hutanClearSamples.length; s++) {
         const sample = hutanClearSamples[s];
         if (Math.hypot(tx - sample.x, tz - sample.z) < sample.minClear) return true;
@@ -1025,10 +1033,10 @@ export class EcosystemEngine {
     const prodTotal = this.lowPowerMode ? 16 : 22;
     for (let i = 0; i < prodTotal; i++) {
       const goldenAngle = i * 2.39996;
-      const rad = biomeId === 'sawah' ? 2.2 + (i % 5) * 2.0 : 4.2 + Math.sqrt(i / prodTotal) * 14.2;
+      const rad = biomeId === 'sawah' ? 2.6 + (i % 5) * 3.1 : 4.8 + Math.sqrt(i / prodTotal) * 18.2;
       const cols = this.lowPowerMode ? 4 : 5;
-      let x = biomeId === 'sawah' ? ((i % cols) - (cols - 1) / 2) * 3.55 + Math.sin(i * 1.9) * 0.85 : Math.cos(goldenAngle) * rad;
-      let z = biomeId === 'sawah' ? 0.25 + Math.floor(i / cols) * 2.75 + Math.cos(i * 2.3) * 0.65 : Math.sin(goldenAngle) * rad;
+      let x = biomeId === 'sawah' ? ((i % cols) - (cols - 1) / 2) * 5.6 + Math.sin(i * 1.9) * 1.15 : Math.cos(goldenAngle) * rad;
+      let z = biomeId === 'sawah' ? 0.4 + Math.floor(i / cols) * 3.85 + Math.cos(i * 2.3) * 0.85 : Math.sin(goldenAngle) * rad;
 
       let sawahContourAngle = i * 1.73 + Math.sin(i * 3.1) * 0.4;
       if (biomeId === 'sawah') {
@@ -1069,7 +1077,7 @@ export class EcosystemEngine {
         let placed = false;
         for (let attempt = 0; attempt < 14; attempt++) {
           const ringAngle = goldenAngle + attempt * 0.54;
-          const ringRad = 12.6 + ((i + attempt) % 4) * 1.65;
+          const ringRad = 14.8 + ((i + attempt) % 5) * 1.95;
           const cx = Math.cos(ringAngle) * ringRad;
           const cz = Math.sin(ringAngle) * ringRad;
           if (!isBlockedHutanTreeSpot(cx, cz)) {
@@ -1490,12 +1498,12 @@ export class EcosystemEngine {
 
         const orbitRadius =
           sp.role === 'konsumen1'
-            ? 2.6 + (i % 7) * 1.65
+            ? 4.2 + (i % 7) * 2.65
             : sp.role === 'konsumen2'
-              ? 4.2 + (i % 5) * 1.9
+              ? 6.4 + (i % 5) * 3.1
               : sp.role === 'konsumen3'
-                ? 5.8 + i * 2.5
-                : 4.5 + i * 1.4;
+                ? 8.8 + i * 3.8
+                : 6.2 + i * 2.4;
 
         const orbitAngle = (i / maxPool) * Math.PI * 2 + spIdx * 0.77 + sp.energyKcal * 0.01;
         const orbitSpeed =
@@ -1980,84 +1988,84 @@ export class EcosystemEngine {
       if (modelType === 'harimau') {
         return [
           [
-            [7.0, 8.8],
-            [11.0, 6.2],
-            [12.0, 0.2],
-            [10.4, -4.6],
-            [7.9, -2.4],
-            [6.6, 3.0],
-            [5.0, 9.2],
+            [8.2, 11.4],
+            [14.8, 8.2],
+            [17.6, 0.6],
+            [15.2, -7.4],
+            [10.2, -3.8],
+            [8.4, 3.8],
+            [6.4, 12.2],
           ],
           [
-            [8.5, 11.4],
-            [13.4, 7.6],
-            [14.2, -1.6],
-            [12.0, -7.8],
-            [9.0, -5.0],
-            [8.2, 2.6],
-            [5.8, 10.8],
+            [10.5, 15.2],
+            [18.5, 10.4],
+            [20.4, -2.2],
+            [16.8, -11.6],
+            [11.4, -7.2],
+            [10.2, 3.4],
+            [7.4, 14.5],
           ],
         ];
       }
       if (modelType === 'rusa') {
         return [
           [
-            [4.8, 9.6],
-            [9.4, 8.2],
-            [11.2, 3.0],
-            [9.2, -1.8],
-            [6.8, 2.2],
-            [5.8, 6.2],
+            [6.2, 12.8],
+            [13.4, 10.6],
+            [16.4, 4.2],
+            [13.2, -2.8],
+            [8.8, 3.0],
+            [7.2, 8.4],
           ],
           [
-            [-6.0, 14.2],
-            [0.5, 13.8],
-            [6.8, 12.6],
-            [8.5, 14.8],
-            [1.5, 15.6],
-            [-5.2, 15.8],
+            [-10.5, 17.8],
+            [0.8, 17.2],
+            [10.2, 16.0],
+            [12.4, 20.6],
+            [2.0, 21.6],
+            [-9.2, 21.4],
           ],
           [
-            [8.8, -5.8],
-            [13.2, -6.5],
-            [14.5, -0.5],
-            [13.0, 5.5],
-            [9.6, 3.2],
-            [9.2, -1.8],
+            [11.4, -8.2],
+            [18.2, -9.2],
+            [20.4, -0.8],
+            [18.0, 7.6],
+            [12.4, 4.2],
+            [11.6, -2.6],
           ],
           [
-            [5.8, 7.0],
-            [11.5, 10.5],
-            [13.8, 6.0],
-            [11.8, 1.2],
-            [7.8, 3.5],
+            [7.5, 9.8],
+            [15.6, 14.2],
+            [19.4, 8.0],
+            [16.2, 1.5],
+            [10.2, 4.8],
           ],
         ];
       }
       if (modelType === 'ular') {
         return [
           [
-            [5.4, 8.2],
-            [8.2, 6.5],
-            [8.8, 1.8],
-            [10.4, -2.5],
-            [8.4, -3.0],
-            [6.8, 1.5],
-            [5.6, 5.2],
+            [7.0, 11.2],
+            [11.8, 8.8],
+            [12.8, 2.6],
+            [14.8, -3.8],
+            [11.2, -4.4],
+            [8.8, 2.0],
+            [7.2, 7.4],
           ],
           [
-            [1.8, 12.6],
-            [7.2, 11.4],
-            [11.8, 9.2],
-            [9.8, 12.8],
-            [4.5, 13.6],
+            [2.4, 16.8],
+            [10.4, 15.2],
+            [16.8, 12.4],
+            [13.8, 17.6],
+            [6.2, 18.8],
           ],
           [
-            [8.8, 0.5],
-            [12.8, -1.5],
-            [13.5, -5.8],
-            [10.8, -6.8],
-            [8.6, -2.5],
+            [11.8, 0.8],
+            [17.6, -2.2],
+            [18.8, -8.4],
+            [14.8, -9.6],
+            [11.4, -3.6],
           ],
         ];
       }
@@ -2066,134 +2074,134 @@ export class EcosystemEngine {
     if (biomeId === 'sawah' && (modelType === 'tikus' || modelType === 'ular')) {
       return [
         [
-          [-8.5, 0.2],
-          [0.0, -0.4],
-          [8.5, 0.5],
-          [9.2, 5.5],
-          [1.0, 6.8],
-          [-7.8, 5.2],
+          [-15.5, 0.6],
+          [0.0, -0.2],
+          [15.2, 0.8],
+          [16.8, 8.4],
+          [1.6, 10.2],
+          [-14.2, 8.0],
         ],
         [
-          [-10.2, 3.2],
-          [-2.5, 2.0],
-          [6.5, 2.8],
-          [10.5, 8.8],
-          [2.0, 10.6],
-          [-8.8, 9.2],
+          [-18.2, 4.8],
+          [-4.2, 3.0],
+          [11.4, 4.2],
+          [18.4, 13.8],
+          [3.2, 16.4],
+          [-15.6, 14.6],
         ],
         [
-          [-6.0, 6.5],
-          [2.5, 5.8],
-          [8.5, 10.5],
-          [0.5, 12.2],
-          [-7.5, 11.0],
+          [-11.2, 10.4],
+          [4.2, 9.2],
+          [14.8, 16.2],
+          [0.8, 18.6],
+          [-13.4, 17.2],
         ],
       ];
     }
 
     if (biomeId === 'sawah' && modelType === 'katak') {
-      // Frogs hop naturally along moist sawah bunds & shallow paddy-field margins
+      // Frogs hop naturally along wide moist sawah bunds & shallow paddy-field margins
       return [
         [
-          [-6.8, -0.8],
-          [0.4, -1.0],
-          [7.4, -0.4],
-          [6.8, 4.2],
-          [-0.6, 4.6],
-          [-7.2, 3.4],
+          [-14.2, -0.4],
+          [0.6, -0.8],
+          [14.8, 0.0],
+          [13.6, 6.8],
+          [-1.2, 7.6],
+          [-14.6, 5.8],
         ],
         [
-          [-8.8, 1.8],
-          [-1.5, 1.2],
-          [5.2, 1.8],
-          [8.4, 7.2],
-          [1.2, 8.4],
-          [-6.8, 7.0],
+          [-16.8, 3.2],
+          [-3.2, 2.2],
+          [10.8, 3.0],
+          [16.4, 12.2],
+          [2.4, 14.4],
+          [-13.6, 11.8],
         ],
       ];
     }
 
     if (biomeId === 'gurun' && modelType !== 'elang') {
-      // Strictly outside oasis water circle at (3.2, 2.0), radius 4.1 — varied dry sand loops for all desert fauna
+      // Strictly outside oasis water circle at (3.2, 2.0), radius 5.4 — expansive dry sand loops across all quadrants
       return [
         [
-          [10.4, 2.0],
-          [7.8, 8.4],
-          [-2.2, 8.0],
-          [-4.5, 1.2],
-          [-1.2, -5.0],
-          [8.4, -4.0],
+          [17.6, 3.2],
+          [13.8, 14.4],
+          [-4.2, 13.8],
+          [-8.2, 2.0],
+          [-2.4, -9.2],
+          [14.4, -7.6],
         ],
         [
-          [-10.5, -6.5],
-          [-4.2, -7.8],
-          [-3.2, 1.5],
-          [-4.5, 9.8],
-          [-11.2, 8.2],
-          [-12.5, 0.5],
+          [-17.8, -11.2],
+          [-6.8, -13.6],
+          [-4.8, 2.6],
+          [-7.4, 16.4],
+          [-18.8, 13.6],
+          [-20.4, 1.0],
         ],
         [
-          [12.0, 4.5],
-          [9.2, 11.2],
-          [-1.5, 11.8],
-          [-8.8, 5.5],
-          [-7.5, -5.8],
-          [2.5, -8.5],
-          [11.5, -4.5],
+          [19.4, 7.5],
+          [14.8, 18.4],
+          [-2.6, 19.2],
+          [-14.6, 9.2],
+          [-12.8, -9.8],
+          [4.2, -14.8],
+          [18.6, -7.8],
         ],
         [
-          [9.2, -1.8],
-          [13.4, 3.8],
-          [11.0, 10.6],
-          [3.6, 10.2],
-          [-3.8, 12.2],
-          [-9.6, 8.8],
-          [-6.4, -2.5],
-          [2.0, -6.8],
+          [14.2, -3.2],
+          [20.6, 6.2],
+          [16.8, 17.4],
+          [5.6, 16.8],
+          [-6.4, 19.6],
+          [-16.2, 14.2],
+          [-11.2, -4.4],
+          [3.6, -11.8],
         ],
       ];
     }
 
     if (biomeId === 'pegunungan' && modelType !== 'elang') {
-      // Verified mossy mountain-forest trails on both West & East banks of the meandering mountain river
+      // Expansive mossy mountain-forest trails on both West & East banks of the meandering mountain river
       return [
-        // East bank scenic mossy ridge loop (close to foreground camera view)
+        // East bank scenic mossy ridge loop
         [
-          [7.4, 10.6],
-          [11.4, 7.2],
-          [11.0, -0.5],
-          [8.6, -8.5],
-          [4.8, -10.8],
-          [4.2, -3.5],
-          [6.5, 4.2],
+          [10.2, 17.4],
+          [17.6, 11.8],
+          [17.4, -1.2],
+          [13.8, -14.2],
+          [7.4, -17.8],
+          [5.8, -5.8],
+          [8.6, 6.8],
         ],
         // West bank lush fern-forest trail loop
         [
-          [-4.2, 11.2],
-          [-9.5, 8.8],
-          [-12.2, 1.5],
-          [-12.6, -7.8],
-          [-8.6, -11.5],
-          [-7.4, -3.5],
-          [-5.6, 4.8],
+          [-6.4, 18.2],
+          [-15.2, 14.2],
+          [-19.2, 2.4],
+          [-19.6, -12.6],
+          [-13.4, -18.4],
+          [-9.6, -5.8],
+          [-7.4, 7.6],
         ],
         // Upper East hillside slope trail
         [
-          [9.2, 9.8],
-          [13.4, 4.5],
-          [12.8, -4.8],
-          [9.8, -11.8],
-          [5.6, -7.2],
-          [6.8, 1.8],
+          [13.6, 15.6],
+          [20.2, 7.2],
+          [19.6, -7.8],
+          [15.2, -18.6],
+          [8.2, -11.4],
+          [9.4, 2.8],
         ],
         // Upper West wooded slope trail
         [
-          [-5.8, 9.4],
-          [-11.2, 6.2],
-          [-13.5, -2.4],
-          [-11.4, -10.5],
-          [-7.8, -6.2],
-          [-6.4, 2.6],
+          [-8.8, 15.2],
+          [-17.4, 9.8],
+          [-20.6, -4.0],
+          [-17.6, -16.8],
+          [-11.4, -9.8],
+          [-8.8, 4.2],
         ],
       ];
     }
@@ -2446,7 +2454,7 @@ export class EcosystemEngine {
           : this.timeOfDay === 'siang'
             ? 0xd6e8f2
             : 0xdbeaf0;
-      fogDensity = stressed ? 0.0175 : noPredator1 ? 0.0085 : 0.0054;
+      fogDensity = stressed ? 0.0125 : noPredator1 ? 0.0065 : 0.0034;
       keyHex = 0xfff5dd;
       keyInt = 2.28;
       hemiSky = 0x9ed2f7;
@@ -2466,7 +2474,7 @@ export class EcosystemEngine {
           : this.timeOfDay === 'siang'
             ? 0xc8e3f4
             : 0xcce4f4;
-      fogDensity = stressed ? 0.015 : 0.0052;
+      fogDensity = stressed ? 0.011 : 0.0034;
       keyHex = 0xfff6e4;
       keyInt = 2.28;
       hemiSky = 0x9cd0f8;
@@ -2487,7 +2495,7 @@ export class EcosystemEngine {
           : this.timeOfDay === 'siang'
             ? 0xe3d8c4
             : 0xe5d7be;
-      fogDensity = stressed ? 0.0175 : 0.0074;
+      fogDensity = stressed ? 0.0125 : 0.0044;
       keyHex = 0xfff3dc;
       keyInt = 2.3;
       hemiSky = 0xa9cce6;
@@ -2500,7 +2508,7 @@ export class EcosystemEngine {
       targetExposure = 1.02;
     } else if (id === 'piramida') {
       skyHex = 0x101c19;
-      fogDensity = 0.015;
+      fogDensity = 0.012;
       keyHex = 0xfff3d6;
       keyInt = 2.08;
       hemiSky = 0xa7f3d0;
@@ -2512,9 +2520,9 @@ export class EcosystemEngine {
       targetEnvInt = 0.95;
       targetExposure = 1.08;
     } else {
-      // Natural shaded humid Sumatran rainforest atmosphere (deep lush canopy shade + warm sunlit gaps)
+      // Clearer natural Sumatran rainforest atmosphere (deep lush canopy shade + crisp long-range sightlines)
       skyHex = stressed ? 0x4f4032 : 0x324d40;
-      fogDensity = stressed ? 0.023 : 0.0165;
+      fogDensity = stressed ? 0.0155 : 0.0092;
       targetEnvInt = stressed ? 0.56 : 0.72;
     }
 
@@ -2607,7 +2615,7 @@ export class EcosystemEngine {
       const len = Math.hypot(fwdInput, strafeInput) || 1;
       const normFwd = fwdInput / Math.max(1, len);
       const normStrafe = strafeInput / Math.max(1, len);
-      const walkSpeed = 4.2;
+      const walkSpeed = 5.6;
 
       const fwdX = -Math.sin(this.fpYaw);
       const fwdZ = -Math.cos(this.fpYaw);
@@ -2631,11 +2639,13 @@ export class EcosystemEngine {
         }
       }
 
-      // Stay within explorable forest floor & keep feet out of deep river channel
+      // Stay within broad explorable terrain radius & keep feet out of deep river channel
+      const maxFpRadius =
+        this.currentSceneId === 'hutan' || this.currentSceneId === 'laut' ? 24.5 : 27.5;
       const radial = Math.hypot(nextX, nextZ);
-      if (radial > 18.2) {
-        nextX *= 18.2 / radial;
-        nextZ *= 18.2 / radial;
+      if (radial > maxFpRadius) {
+        nextX *= maxFpRadius / radial;
+        nextZ *= maxFpRadius / radial;
       }
 
       const nextGroundY = groundHeightAt(this.currentSceneId, nextX, nextZ);
@@ -2664,6 +2674,75 @@ export class EcosystemEngine {
     this.camera.rotation.set(this.fpPitch, this.fpYaw, 0);
   }
 
+  /**
+   * Smooth horizontal directional roaming in Orbit mode via on-screen arrow buttons or keyboard arrows/WASD.
+   * Glides both camera and orbit target together across the expansive 3D biome while smoothly tracking terrain elevation.
+   */
+  private updateOrbitNavigation(dt: number): void {
+    if (this.currentSceneId === 'piramida') return;
+    const fwdInput = (this.fpKeys.fwd ? 1 : 0) - (this.fpKeys.back ? 1 : 0) + this.fpTouchMove.fwd;
+    const strafeInput =
+      (this.fpKeys.right ? 1 : 0) - (this.fpKeys.left ? 1 : 0) + this.fpTouchMove.strafe;
+
+    if (fwdInput === 0 && strafeInput === 0) return;
+
+    this.camTransitionActive = false;
+
+    const len = Math.hypot(fwdInput, strafeInput) || 1;
+    const normFwd = fwdInput / Math.max(1, len);
+    const normStrafe = strafeInput / Math.max(1, len);
+
+    // Compute camera-relative horizontal XZ forward & right basis (zero per-frame heap allocation)
+    _navFwdVec.subVectors(this.controls.target, this.camera.position);
+    const camDist = _navFwdVec.length();
+    _navFwdVec.y = 0;
+    const horizLen = _navFwdVec.length();
+    if (horizLen > 0.001) {
+      _navFwdVec.divideScalar(horizLen);
+    } else {
+      _navFwdVec.set(0, 0, -1);
+    }
+    const rightX = -_navFwdVec.z;
+    const rightZ = _navFwdVec.x;
+
+    // Scale roaming glide speed smoothly with zoom distance so wide overview pans swiftly & close-ups feel precise
+    const panSpeed = THREE.MathUtils.clamp(camDist * 0.62, 6.5, 18.5);
+    const moveX = (_navFwdVec.x * normFwd + rightX * normStrafe) * panSpeed * dt;
+    const moveZ = (_navFwdVec.z * normFwd + rightZ * normStrafe) * panSpeed * dt;
+
+    const prevTargetX = this.controls.target.x;
+    const prevTargetZ = this.controls.target.z;
+    let nextTargetX = prevTargetX + moveX;
+    let nextTargetZ = prevTargetZ + moveZ;
+
+    // Clamp cleanly within the biome's expansive scenic exploration radius
+    const maxExploreRadius =
+      this.currentSceneId === 'hutan' || this.currentSceneId === 'laut' ? 24.5 : 28.0;
+    const targetRad = Math.hypot(nextTargetX, nextTargetZ);
+    if (targetRad > maxExploreRadius) {
+      const s = maxExploreRadius / targetRad;
+      nextTargetX *= s;
+      nextTargetZ *= s;
+    }
+
+    const appliedDx = nextTargetX - prevTargetX;
+    const appliedDz = nextTargetZ - prevTargetZ;
+    this.controls.target.x = nextTargetX;
+    this.controls.target.z = nextTargetZ;
+    this.camera.position.x += appliedDx;
+    this.camera.position.z += appliedDz;
+
+    // Smoothly track local ground/seabed elevation so hilly valleys, terraces, and dunes stay naturally framed
+    const groundY = groundHeightAt(this.currentSceneId, nextTargetX, nextTargetZ);
+    const desiredTargetY =
+      this.currentSceneId === 'laut' ? Math.max(0.4, groundY + 2.4) : groundY + 1.35;
+    const prevTargetY = this.controls.target.y;
+    const nextTargetY = THREE.MathUtils.damp(prevTargetY, desiredTargetY, 5.2, dt);
+    const deltaY = nextTargetY - prevTargetY;
+    this.controls.target.y = nextTargetY;
+    this.camera.position.y += deltaY;
+  }
+
   private startLoop(): void {
     const tick = () => {
       if (this.disposed) return;
@@ -2682,6 +2761,8 @@ export class EcosystemEngine {
       if (this.cameraMode === 'fp' && this.currentSceneId !== 'piramida') {
         this.updateFirstPersonCamera(dt);
       } else {
+        this.updateOrbitNavigation(dt);
+
         if (this.camTransitionActive) {
           const k = 4.2;
           this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _targetCamPos.x, k, dt);
@@ -2705,7 +2786,7 @@ export class EcosystemEngine {
         // Prevent orbit camera from dipping underneath hilly terrain
         if (this.currentSceneId !== 'piramida') {
           const minCamY =
-            groundHeightAt(this.currentSceneId, this.camera.position.x, this.camera.position.z) + 0.85;
+            groundHeightAt(this.currentSceneId, this.camera.position.x, this.camera.position.z) + 0.95;
           if (this.camera.position.y < minCamY) {
             this.camera.position.y = minCamY;
           }
@@ -3404,10 +3485,10 @@ export class EcosystemEngine {
           this.clampToDryGround(biomeId, actor);
         }
 
-        // Keep animals inside the scenic arena radius
+        // Keep animals inside the expansive scenic arena radius
         const radial = Math.hypot(actor.posX, actor.posZ);
-        if (radial > 17.8) {
-          const clampScale = 17.8 / radial;
+        if (radial > 25.5) {
+          const clampScale = 25.5 / radial;
           actor.posX *= clampScale;
           actor.posZ *= clampScale;
         }
@@ -3782,12 +3863,27 @@ export class EcosystemEngine {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
-    if (this.cameraMode !== 'fp') return;
+    if (this.currentSceneId === 'piramida') return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.code === 'KeyW' || e.code === 'ArrowUp') this.fpKeys.fwd = true;
-    else if (e.code === 'KeyS' || e.code === 'ArrowDown') this.fpKeys.back = true;
-    else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.fpKeys.left = true;
-    else if (e.code === 'KeyD' || e.code === 'ArrowRight') this.fpKeys.right = true;
+    const isArrow =
+      e.code === 'ArrowUp' ||
+      e.code === 'ArrowDown' ||
+      e.code === 'ArrowLeft' ||
+      e.code === 'ArrowRight';
+    if (isArrow) e.preventDefault();
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+      this.fpKeys.fwd = true;
+      this.camTransitionActive = false;
+    } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+      this.fpKeys.back = true;
+      this.camTransitionActive = false;
+    } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
+      this.fpKeys.left = true;
+      this.camTransitionActive = false;
+    } else if (e.code === 'KeyD' || e.code === 'ArrowRight') {
+      this.fpKeys.right = true;
+      this.camTransitionActive = false;
+    }
   }
 
   private handleKeyUp(e: KeyboardEvent): void {
@@ -3842,6 +3938,9 @@ export class EcosystemEngine {
     if (hit) {
       const entity = hit.object.userData.entity as SelectedEntity;
       const rootObj = (hit.object.userData.rootObject as THREE.Object3D) || hit.object;
+      if (this.currentSceneId === 'gurun' && this.desertFoodChain) {
+        this.desertFoodChain.notifyPointerInteraction(hit.point, rootObj, this.camera.position);
+      }
       this.selectedTargetObj = rootObj;
       this.selectionRing.visible = this.currentSceneId !== 'piramida';
       this.applySelectionHighlight(rootObj, entity.category);
@@ -3851,9 +3950,19 @@ export class EcosystemEngine {
       }
       this.focusCameraOnObject(rootObj);
       this.onSelectEntity(entity);
-    } else if (this.selectedTargetObj) {
-      this.clearSelection();
-      this.onSelectEntity(null);
+    } else {
+      if (
+        this.currentSceneId === 'gurun' &&
+        this.desertFoodChain &&
+        this.raycaster.ray.intersectPlane(this.desertGroundPlane, this.desertTapPoint)
+      ) {
+        this.desertTapPoint.y = groundHeightAt('gurun', this.desertTapPoint.x, this.desertTapPoint.z);
+        this.desertFoodChain.notifyPointerInteraction(this.desertTapPoint, null, this.camera.position);
+      }
+      if (this.selectedTargetObj) {
+        this.clearSelection();
+        this.onSelectEntity(null);
+      }
     }
   }
 

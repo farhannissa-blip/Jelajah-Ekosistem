@@ -213,18 +213,18 @@ function smoothstep(e0: number, e1: number, x: number): number {
  * strictly south of the meandering irrigation stream so rats & pythons never walk through deep water.
  */
 function clampToSawahLand(x: number, z: number): { x: number; z: number } {
-  const cx = THREE.MathUtils.clamp(x, -12.8, 12.8);
+  const cx = THREE.MathUtils.clamp(x, -21.5, 21.5);
   const minSouthZ = sawahStreamCenterZ(cx) + sawahStreamHalfWidth(cx) + 1.05;
-  const cz = THREE.MathUtils.clamp(z, minSouthZ, 11.4);
+  const cz = THREE.MathUtils.clamp(z, minSouthZ, 19.5);
   return { x: cx, z: cz };
 }
 
 function pickGoodSawahPoint(rand: () => number, preferCenter = false): { x: number; z: number } {
   for (let tries = 0; tries < 14; tries++) {
-    const xRange = preferCenter ? 9.2 : 12.2;
+    const xRange = preferCenter ? 15.8 : 20.5;
     const x = (rand() * 2 - 1) * xRange;
     const minZ = sawahStreamCenterZ(x) + sawahStreamHalfWidth(x) + 1.25;
-    const maxZ = preferCenter ? 9.2 : 11.0;
+    const maxZ = preferCenter ? 15.5 : 18.8;
     const z = minZ + rand() * Math.max(1.5, maxZ - minZ);
     const sample = getSawahTerraceSample(x, z);
     if (sample.isStream < 0.05 && sample.plotVariant !== 'water') {
@@ -235,9 +235,9 @@ function pickGoodSawahPoint(rand: () => number, preferCenter = false): { x: numb
 }
 
 function clampToSawahPointFallback(rand: () => number): { x: number; z: number } {
-  const x = (rand() * 2 - 1) * 8.5;
+  const x = (rand() * 2 - 1) * 16.5;
   const minZ = sawahStreamCenterZ(x) + sawahStreamHalfWidth(x) + 1.6;
-  return { x, z: minZ + rand() * 6.0 };
+  return { x, z: minZ + rand() * 14.0 };
 }
 
 const _eaglePoseHint: WildlifePoseHint = {
@@ -293,14 +293,17 @@ export class SawahFoodChainSystem {
     const rand = makeSeededRand(7331 + speciesIndex * 977 + actor.modelType.charCodeAt(0) * 31);
 
     if (actor.modelType === 'tikus') {
-      // Place foreground rats cleanly near reachable rice clumps so foraging starts right away!
+      // Spread field rats broadly across foreground, east/west bunds, and outer paddy terraces!
       const reachableProds = this.getReachableProducers();
-      let startPos = pickGoodSawahPoint(rand, speciesIndex < 4);
+      const sectorX = -17.5 + ((speciesIndex * 7.3) % 35.0);
+      const sectorMinZ = sawahStreamCenterZ(sectorX) + sawahStreamHalfWidth(sectorX) + 1.5;
+      const sectorZ = sectorMinZ + ((speciesIndex * 4.7) % Math.max(3.0, 18.2 - sectorMinZ));
+      let startPos = clampToSawahLand(sectorX + (rand() - 0.5) * 2.4, sectorZ + (rand() - 0.5) * 2.0);
       let initialProd: SawahProducerRef | null = null;
-      if (reachableProds.length > 0 && speciesIndex < reachableProds.length) {
+      if (reachableProds.length > 0 && speciesIndex % 2 === 0) {
         const prod = reachableProds[(speciesIndex * 3) % reachableProds.length];
         const ang = rand() * Math.PI * 2;
-        const clamped = clampToSawahLand(prod.x + Math.cos(ang) * 0.78, prod.z + Math.sin(ang) * 0.78);
+        const clamped = clampToSawahLand(prod.x + Math.cos(ang) * 0.95, prod.z + Math.sin(ang) * 0.95);
         startPos = clamped;
         initialProd = prod;
       }
@@ -319,8 +322,8 @@ export class SawahFoodChainSystem {
         rand,
         state: startEating ? 'eating_padi' : 'seeking_padi',
         stateTimer: startEating ? 3.5 + rand() * 3.5 : 0.4 + rand() * 1.2,
-        destX: initialProd ? startPos.x : startPos.x + (rand() * 2 - 1) * 3.0,
-        destZ: initialProd ? startPos.z : startPos.z + (rand() * 2 - 1) * 2.5,
+        destX: initialProd ? startPos.x : startPos.x + (rand() * 2 - 1) * 5.0,
+        destZ: initialProd ? startPos.z : startPos.z + (rand() * 2 - 1) * 4.0,
         targetProducer: initialProd,
         eatFaceYaw: faceYaw,
         moveWeight: startEating ? 0 : 1,
@@ -335,16 +338,16 @@ export class SawahFoodChainSystem {
         respawnFade: 1,
       });
     } else if (actor.modelType === 'ular') {
-      // Spread pythons naturally across sunlit foreground & mid terraces
+      // Spread pythons broadly across left, center, right, foreground & far paddy terraces
       const startSlots: Array<[number, number]> = [
-        [-4.2, 4.8],
-        [4.6, 2.6],
-        [0.4, 7.6],
-        [-7.8, 1.8],
-        [7.4, 6.4],
-        [-2.4, 9.4],
-        [6.2, 0.2],
-        [-6.6, 7.2],
+        [-14.5, 4.6],
+        [13.8, 3.2],
+        [0.8, 13.6],
+        [-17.4, 11.4],
+        [16.6, 12.8],
+        [-7.6, 16.5],
+        [9.2, 1.4],
+        [-9.8, 8.4],
       ];
       const slot = startSlots[speciesIndex % startSlots.length];
       const startPos = clampToSawahLand(slot[0], slot[1]);
@@ -402,10 +405,10 @@ export class SawahFoodChainSystem {
       });
     } else if (actor.modelType === 'elang') {
       const soarAngle = (speciesIndex * Math.PI) + 0.55;
-      const soarRadius = 7.4 + speciesIndex * 2.2;
-      const soarAltitude = 6.9 + speciesIndex * 1.15;
+      const soarRadius = 13.5 + speciesIndex * 4.2;
+      const soarAltitude = 7.4 + speciesIndex * 1.25;
       const cx = 0.2;
-      const cz = 2.6;
+      const cz = 3.2;
       const sx = cx + Math.cos(soarAngle) * soarRadius;
       const sz = cz + Math.sin(soarAngle) * soarRadius;
       actor.posX = sx;
@@ -458,7 +461,7 @@ export class SawahFoodChainSystem {
       const p = this.producers[i];
       if (!p.active || p.currentScale < 0.35) continue;
       const minSouthZ = sawahStreamCenterZ(p.x) + sawahStreamHalfWidth(p.x) + 0.65;
-      if (p.z >= minSouthZ && p.z <= 11.4 && Math.abs(p.x) <= 12.6) {
+      if (p.z >= minSouthZ && p.z <= 19.2 && Math.abs(p.x) <= 21.0) {
         out.push(p);
       }
     }
@@ -1656,8 +1659,8 @@ export class SawahFoodChainSystem {
       } else {
         // Position ~9.8m away from the snake on an elevated stoop approach corridor
         const approachAng = Math.atan2(actor.posZ - sn.actor.posZ, actor.posX - sn.actor.posX);
-        const entryX = THREE.MathUtils.clamp(sn.actor.posX + Math.cos(approachAng) * 9.8, -14.5, 14.5);
-        const entryZ = THREE.MathUtils.clamp(sn.actor.posZ + Math.sin(approachAng) * 9.8, -10.5, 14.5);
+        const entryX = THREE.MathUtils.clamp(sn.actor.posX + Math.cos(approachAng) * 10.5, -22.5, 22.5);
+        const entryZ = THREE.MathUtils.clamp(sn.actor.posZ + Math.sin(approachAng) * 10.5, -14.5, 21.5);
         const entryY = groundHeightAt('sawah', sn.actor.posX, sn.actor.posZ) + 6.4;
 
         const dx = entryX - actor.posX;

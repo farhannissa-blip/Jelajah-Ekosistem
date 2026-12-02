@@ -349,8 +349,20 @@ export class RainforestWildlifeSystem {
     const rand = makeSeededRand(seed);
 
     if (actor.modelType === 'harimau') {
-      // Tigers reside calmly on the North/Far bank across the forest river/pond (signedSide <= -3.2)
-      const startSpot = this.pickHabitatSpot(rand, 0, 0, 0, 0, 2.0, 14.5, actor.bodyRadius + 0.45, 'tiger');
+      // Tigers reside calmly spread across the entire North/Far bank across the forest river (signedSide <= -3.2)
+      const sectorAng = -Math.PI * 0.85 + (indexInSpecies % 4) * 0.62;
+      const startSpot = this.pickHabitatSpot(
+        rand,
+        0,
+        0,
+        0,
+        0,
+        5.0,
+        22.0,
+        actor.bodyRadius + 0.45,
+        'tiger',
+        sectorAng,
+      );
       actor.posX = startSpot.x;
       actor.posZ = startSpot.z;
       const dest = this.pickHabitatSpot(
@@ -359,8 +371,8 @@ export class RainforestWildlifeSystem {
         startSpot.z,
         startSpot.x,
         startSpot.z,
-        5.5,
-        15.8,
+        8.5,
+        22.5,
         actor.bodyRadius + 0.45,
         'tiger',
       );
@@ -450,8 +462,20 @@ export class RainforestWildlifeSystem {
     }
 
     if (actor.modelType === 'rusa') {
-      // Deer herd resides calmly on the South/Near bank across the forest river/pond (signedSide >= +3.2)
-      const startSpot = this.pickHabitatSpot(rand, 0, 0, 0, 0, 1.5, 14.8, actor.bodyRadius + 0.35, 'deer');
+      // Spread deer herd widely across the entire South/Near bank (west, center, east, foreground & deep clearings)
+      const sectorAng = 0.15 + (indexInSpecies % 6) * 0.48;
+      const startSpot = this.pickHabitatSpot(
+        rand,
+        0,
+        0,
+        0,
+        0,
+        4.5,
+        22.0,
+        actor.bodyRadius + 0.35,
+        'deer',
+        sectorAng,
+      );
       actor.posX = startSpot.x;
       actor.posZ = startSpot.z;
       const dest = this.pickHabitatSpot(
@@ -460,8 +484,8 @@ export class RainforestWildlifeSystem {
         startSpot.z,
         startSpot.x,
         startSpot.z,
-        5.0,
-        15.8,
+        8.0,
+        22.5,
         actor.bodyRadius + 0.35,
         'deer',
       );
@@ -528,15 +552,16 @@ export class RainforestWildlifeSystem {
         }
       }
 
-      const startSpot = this.pickHabitatSpot(rand, 0, 0, 0, 0, 2.0, 14.5, 0.9);
+      const pySectorAng = (indexInSpecies * 2.15) % (Math.PI * 2);
+      const startSpot = this.pickHabitatSpot(rand, 0, 0, 0, 0, 5.0, 21.8, 0.9, 'any', pySectorAng);
       const dest = this.pickHabitatSpot(
         rand,
         startSpot.x,
         startSpot.z,
         startSpot.x,
         startSpot.z,
-        7.0,
-        15.2,
+        9.0,
+        22.0,
         0.9,
       );
       const heading = Math.atan2(-(dest.z - startSpot.z), dest.x - startSpot.x);
@@ -614,14 +639,18 @@ export class RainforestWildlifeSystem {
     maxRadius: number,
     clearance: number,
     territorySide: 'tiger' | 'deer' | 'any' = 'any',
+    preferredAngle?: number,
   ): { x: number; z: number } {
-    let bestX = territorySide === 'tiger' ? -4.5 : 5.5;
-    let bestZ = territorySide === 'tiger' ? -6.5 : 7.5;
+    let bestX = territorySide === 'tiger' ? -7.5 : 8.5;
+    let bestZ = territorySide === 'tiger' ? -10.5 : 11.5;
     let bestScore = -Infinity;
 
-    for (let attempt = 0; attempt < 56; attempt++) {
-      const a = rand() * Math.PI * 2;
-      const rad = 2.5 + Math.sqrt(rand()) * (maxRadius - 2.5);
+    for (let attempt = 0; attempt < 64; attempt++) {
+      const a =
+        preferredAngle !== undefined && attempt < 28
+          ? preferredAngle + (rand() - 0.5) * 1.15
+          : rand() * Math.PI * 2;
+      const rad = 4.2 + Math.sqrt(rand()) * Math.max(2.0, maxRadius - 4.2);
       const x = Math.cos(a) * rad;
       const z = Math.sin(a) * rad;
 
@@ -1124,8 +1153,8 @@ export class RainforestWildlifeSystem {
           deer.actor.posZ,
           tiger ? tiger.actor.posX : deer.prevDestX,
           tiger ? tiger.actor.posZ : deer.prevDestZ,
-          5.0,
-          15.4,
+          7.0,
+          22.2,
           deer.actor.bodyRadius + 0.35,
           'deer',
         );
@@ -1145,8 +1174,8 @@ export class RainforestWildlifeSystem {
         tiger.actor.posZ,
         deer ? deer.actor.posX : tiger.prevDestX,
         deer ? deer.actor.posZ : tiger.prevDestZ,
-        6.0,
-        15.2,
+        8.0,
+        22.0,
         tiger.actor.bodyRadius + 0.45,
         'tiger',
       );
@@ -1181,11 +1210,11 @@ export class RainforestWildlifeSystem {
     for (let attempt = 0; attempt < 30; attempt++) {
       const spread = (deer.rand() - 0.5) * 2.2;
       const ang = awayAngle + spread;
-      const dist = randRange(deer.rand, 6.5, 13.0);
+      const dist = randRange(deer.rand, 7.5, 15.5);
       const cx = deer.actor.posX + Math.cos(ang) * dist;
       const cz = deer.actor.posZ + Math.sin(ang) * dist;
       const r = Math.hypot(cx, cz);
-      if (r > 15.6) continue;
+      if (r > 22.4) continue;
       if (rainforestRiverSignedSide(cx, cz) < 3.0) continue;
       if (groundHeightAt('hutan', cx, cz) < 0.14) continue;
       if (this.isNearObstacle(cx, cz, deer.actor.bodyRadius + 0.55)) continue;
@@ -1209,8 +1238,8 @@ export class RainforestWildlifeSystem {
         deer.actor.posZ,
         pursuer.actor.posX,
         pursuer.actor.posZ,
-        6.0,
-        15.2,
+        8.0,
+        22.0,
         deer.actor.bodyRadius + 0.45,
         'deer',
       );
@@ -1445,8 +1474,8 @@ export class RainforestWildlifeSystem {
       tb.actor.posZ,
       tb.prevDestX,
       tb.prevDestZ,
-      7.0,
-      15.8,
+      9.0,
+      22.5,
       tb.actor.bodyRadius + 0.45,
       'tiger',
     );
@@ -1510,8 +1539,8 @@ export class RainforestWildlifeSystem {
           0,
           actor.posX,
           actor.posZ,
-          5.0,
-          15.2,
+          7.0,
+          22.0,
           actor.bodyRadius + 0.4,
           'deer',
         );
@@ -1694,8 +1723,8 @@ export class RainforestWildlifeSystem {
       db.actor.posZ,
       db.prevDestX,
       db.prevDestZ,
-      6.0,
-      15.8,
+      8.5,
+      22.5,
       db.actor.bodyRadius + 0.38,
       'deer',
     );
@@ -1793,8 +1822,8 @@ export class RainforestWildlifeSystem {
 
     // Soft habitat boundary turn-back well inside outer jungle wall
     const radial = Math.hypot(actor.posX, actor.posZ);
-    if (radial > 15.6) {
-      const pull = (radial - 15.6) * 1.4;
+    if (radial > 22.5) {
+      const pull = (radial - 22.5) * 1.4;
       sx -= (actor.posX / radial) * pull;
       sz -= (actor.posZ / radial) * pull;
     }
@@ -1920,9 +1949,9 @@ export class RainforestWildlifeSystem {
         }
       }
       const radial = Math.hypot(actor.posX, actor.posZ);
-      if (radial > 17.5) {
-        actor.posX *= 17.5 / radial;
-        actor.posZ *= 17.5 / radial;
+      if (radial > 24.0) {
+        actor.posX *= 24.0 / radial;
+        actor.posZ *= 24.0 / radial;
       }
     }
 
@@ -1955,9 +1984,9 @@ export class RainforestWildlifeSystem {
         }
       }
       const radial = Math.hypot(actor.posX, actor.posZ);
-      if (radial > 17.5) {
-        actor.posX *= 17.5 / radial;
-        actor.posZ *= 17.5 / radial;
+      if (radial > 24.0) {
+        actor.posX *= 24.0 / radial;
+        actor.posZ *= 24.0 / radial;
       }
     }
   }
@@ -2474,11 +2503,11 @@ export class RainforestWildlifeSystem {
     py.headX += Math.cos(py.headingY) * py.currentSpeed * dt;
     py.headZ += -Math.sin(py.headingY) * py.currentSpeed * dt;
 
-    // Clamp softly within arena
+    // Clamp softly within broad rainforest arena
     const rad = Math.hypot(py.headX, py.headZ);
-    if (rad > 17.0) {
-      py.headX *= 17.0 / rad;
-      py.headZ *= 17.0 / rad;
+    if (rad > 23.5) {
+      py.headX *= 23.5 / rad;
+      py.headZ *= 23.5 / rad;
     }
 
     const groundY = groundHeightAt('hutan', py.headX, py.headZ);
@@ -2495,8 +2524,8 @@ export class RainforestWildlifeSystem {
       py.headZ,
       py.prevDestX,
       py.prevDestZ,
-      6.0,
-      15.4,
+      8.5,
+      22.0,
       0.95,
     );
     py.prevDestX = py.destX;

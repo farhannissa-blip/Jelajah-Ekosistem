@@ -40,6 +40,7 @@ import {
   createRattlesnakeModel,
   type DesertInsectRig,
   type DesertLizardRig,
+  type FennecBehaviorHint,
   type FennecFoxRig,
   type JackrabbitRig,
   type KangarooRatRig,
@@ -83,6 +84,7 @@ export interface WildlifePoseHint {
   headYaw?: number;
   gaitPhase?: number;
   eagleHint?: EagleFlightHint;
+  fennecHint?: FennecBehaviorHint;
 }
 
 export interface AnimatedActorParts {
