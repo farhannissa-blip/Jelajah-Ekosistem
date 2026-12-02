@@ -139,6 +139,8 @@ interface DeerBrain {
   lastCheckX: number;
   lastCheckZ: number;
   pursuer: TigerBrain | null;
+  herdId: number;
+  isLeader: boolean;
 }
 
 const PYTHON_TRAIL_CAP = 140;
@@ -462,37 +464,80 @@ export class RainforestWildlifeSystem {
     }
 
     if (actor.modelType === 'rusa') {
-      // Spread deer herd widely across the entire South/Near bank (west, center, east, foreground & deep clearings)
-      const sectorAng = 0.15 + (indexInSpecies % 6) * 0.48;
-      const startSpot = this.pickHabitatSpot(
-        rand,
-        0,
-        0,
-        0,
-        0,
-        4.5,
-        22.0,
-        actor.bodyRadius + 0.35,
-        'deer',
-        sectorAng,
-      );
+      // Organize rainforest deer into 3 natural family herds across distinct sunlit clearings
+      // on the South/Near Deer bank (West glade, Central meadow, East clearing)
+      const herdCount = 3;
+      const herdId = indexInSpecies % herdCount;
+      const memberRank = Math.floor(indexInSpecies / herdCount);
+      const isLeader = memberRank === 0;
+      const herdLeader = !isLeader
+        ? this.deer.find((d) => d.herdId === herdId && d.isLeader) ?? null
+        : null;
+
+      // Distinct sunlit clearing angles across the broad South Deer bank
+      const herdClearingAngles = [0.42, 1.38, 2.34];
+      const startSpot = herdLeader
+        ? this.pickSpotNearPoint(
+            rand,
+            herdLeader.actor.posX,
+            herdLeader.actor.posZ,
+            2.1,
+            5.0,
+            actor.bodyRadius + 0.35,
+            'deer',
+          )
+        : this.pickHabitatSpot(
+            rand,
+            0,
+            0,
+            0,
+            0,
+            5.2,
+            19.5,
+            actor.bodyRadius + 0.35,
+            'deer',
+            herdClearingAngles[herdId],
+          );
+
       actor.posX = startSpot.x;
       actor.posZ = startSpot.z;
-      const dest = this.pickHabitatSpot(
-        rand,
-        startSpot.x,
-        startSpot.z,
-        startSpot.x,
-        startSpot.z,
-        8.0,
-        22.5,
-        actor.bodyRadius + 0.35,
-        'deer',
-      );
+      const dest = herdLeader
+        ? this.pickSpotNearPoint(
+            rand,
+            herdLeader.destX,
+            herdLeader.destZ,
+            2.0,
+            5.2,
+            actor.bodyRadius + 0.35,
+            'deer',
+          )
+        : this.pickHabitatSpot(
+            rand,
+            startSpot.x,
+            startSpot.z,
+            startSpot.x,
+            startSpot.z,
+            7.5,
+            21.5,
+            actor.bodyRadius + 0.35,
+            'deer',
+            herdClearingAngles[herdId],
+          );
       actor.headingY = Math.atan2(-(dest.z - startSpot.z), dest.x - startSpot.x);
 
-      // Stagger initial deer states across the forest (grazing, roaming, observing) so herd feels alive immediately
-      const statePool: DeerState[] = ['grazing', 'roaming', 'roaming', 'idle_look', 'grazing', 'roaming'];
+      // Rich staggered herd life immediately on entry: grazing clusters, sentinels scanning, calm resting, gentle strolling
+      const statePool: DeerState[] = [
+        'grazing',
+        'grazing',
+        'roaming',
+        'idle_look',
+        'grazing',
+        'resting',
+        'roaming',
+        'grazing',
+        'idle_look',
+        'roaming',
+      ];
       const initialState = statePool[indexInSpecies % statePool.length];
 
       const brain: DeerBrain = {
@@ -502,17 +547,19 @@ export class RainforestWildlifeSystem {
         state: initialState,
         stateTimer:
           initialState === 'grazing'
-            ? randRange(rand, 6.5, 12.5)
-            : initialState === 'idle_look'
-              ? randRange(rand, 2.4, 4.8)
-              : randRange(rand, 8.0, 15.0),
+            ? randRange(rand, 6.5, 13.0)
+            : initialState === 'resting'
+              ? randRange(rand, 6.0, 11.0)
+              : initialState === 'idle_look'
+                ? randRange(rand, 2.6, 5.2)
+                : randRange(rand, 7.5, 14.0),
         destX: dest.x,
         destZ: dest.z,
         prevDestX: startSpot.x,
         prevDestZ: startSpot.z,
         currentSpeed: initialState === 'roaming' ? 0.85 : 0,
-        walkCruiseSpeed: randRange(rand, 0.88, 1.14) * actor.baseScale,
-        runCruiseSpeed: randRange(rand, 2.62, 2.95) * actor.baseScale,
+        walkCruiseSpeed: randRange(rand, 0.88, 1.14) * Math.max(0.86, actor.baseScale),
+        runCruiseSpeed: randRange(rand, 2.62, 2.95) * Math.max(0.88, actor.baseScale),
         wanderPhase: rand() * Math.PI * 2,
         wanderFreq: randRange(rand, 0.34, 0.56),
         gaitPhase: rand() * Math.PI * 2,
@@ -526,7 +573,7 @@ export class RainforestWildlifeSystem {
           stalk: 0,
           idle: initialState === 'idle_look' ? 1 : 0,
           graze: initialState === 'grazing' ? 1 : 0,
-          rest: 0,
+          rest: initialState === 'resting' ? 1 : 0,
           pounce: 0,
           feed: 0,
           collapsed: 0,
@@ -535,6 +582,8 @@ export class RainforestWildlifeSystem {
         lastCheckX: startSpot.x,
         lastCheckZ: startSpot.z,
         pursuer: null,
+        herdId,
+        isLeader,
       };
       this.deer.push(brain);
       return;
@@ -679,6 +728,45 @@ export class RainforestWildlifeSystem {
     }
 
     return { x: bestX, z: bestZ };
+  }
+
+  /**
+   * Picks a valid dry habitat spot clustered naturally around a family-herd anchor point,
+   * preserving personal spacing from other deer and obstacle clearance.
+   */
+  private pickSpotNearPoint(
+    rand: () => number,
+    anchorX: number,
+    anchorZ: number,
+    minDist: number,
+    maxDist: number,
+    clearance: number,
+    territorySide: 'tiger' | 'deer' | 'any' = 'deer',
+  ): { x: number; z: number } {
+    for (let attempt = 0; attempt < 36; attempt++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = minDist + Math.sqrt(rand()) * Math.max(0.5, maxDist - minDist);
+      const x = anchorX + Math.cos(ang) * dist;
+      const z = anchorZ + Math.sin(ang) * dist;
+      if (Math.hypot(x, z) > 22.0) continue;
+
+      const side = rainforestRiverSignedSide(x, z);
+      if (territorySide === 'deer' && side < 3.2) continue;
+      if (territorySide === 'tiger' && side > -3.2) continue;
+      if (groundHeightAt('hutan', x, z) < 0.14) continue;
+      if (this.isNearObstacle(x, z, clearance)) continue;
+
+      let crowded = false;
+      for (let d = 0; d < this.deer.length; d++) {
+        const other = this.deer[d].actor;
+        if (Math.hypot(x - other.posX, z - other.posZ) < 1.85) {
+          crowded = true;
+          break;
+        }
+      }
+      if (!crowded) return { x, z };
+    }
+    return this.pickHabitatSpot(rand, anchorX, anchorZ, anchorX, anchorZ, 4.0, 21.0, clearance, territorySide);
   }
 
   /**
@@ -1519,6 +1607,44 @@ export class RainforestWildlifeSystem {
         db.stimulusZ = closeTiger.actor.posZ;
         db.hasStimulus = true;
         db.alertCooldown = randRange(db.rand, 7.0, 13.0);
+        this.propagateHerdAlarm(db, closeTiger);
+      }
+    }
+
+    // Herd alarm ripple when a tiger actively pursues one deer: nearby herd mates alert or scatter smoothly!
+    if (
+      !isDowned &&
+      db.state !== 'fleeing' &&
+      db.state !== 'alert' &&
+      this.chase.active &&
+      this.chase.tiger &&
+      this.chase.deer &&
+      this.chase.deer !== db &&
+      (this.chase.phase === 'chase' || this.chase.phase === 'alert') &&
+      db.alertCooldown <= 0
+    ) {
+      const distToThreat = Math.hypot(
+        this.chase.tiger.actor.posX - actor.posX,
+        this.chase.tiger.actor.posZ - actor.posZ,
+      );
+      const distToChasedMate = Math.hypot(
+        this.chase.deer.actor.posX - actor.posX,
+        this.chase.deer.actor.posZ - actor.posZ,
+      );
+      if (distToThreat < 8.8 || distToChasedMate < 7.2) {
+        db.stimulusX = this.chase.tiger.actor.posX;
+        db.stimulusZ = this.chase.tiger.actor.posZ;
+        db.hasStimulus = true;
+        db.alertCooldown = randRange(db.rand, 6.5, 11.0);
+        if (distToThreat < 6.4) {
+          db.state = 'fleeing';
+          db.stateTimer = randRange(db.rand, 2.8, 4.4);
+          db.pursuer = null;
+          this.pickDeerEscapeDestination(db, this.chase.tiger);
+        } else {
+          db.state = 'alert';
+          db.stateTimer = randRange(db.rand, 2.2, 4.0);
+        }
       }
     }
 
@@ -1532,18 +1658,29 @@ export class RainforestWildlifeSystem {
     } else if (db.state === 'respawning') {
       db.currentSpeed = 0;
       if (db.stateTimer <= 0) {
-        // Quietly rejoin the deer herd at a fresh sunlit spot in Deer Territory
-        const freshSpot = this.pickHabitatSpot(
-          db.rand,
-          0,
-          0,
-          actor.posX,
-          actor.posZ,
-          7.0,
-          22.0,
-          actor.bodyRadius + 0.4,
-          'deer',
-        );
+        // Quietly rejoin the deer family herd at a fresh sunlit spot in Deer Territory
+        const leader = this.getActiveHerdLeader(db);
+        const freshSpot = leader
+          ? this.pickSpotNearPoint(
+              db.rand,
+              leader.actor.posX,
+              leader.actor.posZ,
+              2.6,
+              6.2,
+              actor.bodyRadius + 0.4,
+              'deer',
+            )
+          : this.pickHabitatSpot(
+              db.rand,
+              0,
+              0,
+              actor.posX,
+              actor.posZ,
+              7.0,
+              22.0,
+              actor.bodyRadius + 0.4,
+              'deer',
+            );
         actor.posX = freshSpot.x;
         actor.posZ = freshSpot.z;
         db.prevDestX = freshSpot.x;
@@ -1571,14 +1708,16 @@ export class RainforestWildlifeSystem {
       }
     } else if (db.state === 'roaming') {
       if (distToDest < 1.35 || db.stateTimer <= 0) {
+        const leader = this.getActiveHerdLeader(db);
+        const leaderGrazing = leader && leader.state === 'grazing';
         const roll = db.rand();
-        if (roll < 0.44) {
+        if (roll < (leaderGrazing ? 0.58 : 0.46)) {
           db.state = 'grazing';
           db.stateTimer = randRange(db.rand, 7.0, 14.0);
-        } else if (roll < 0.68) {
+        } else if (roll < 0.72) {
           db.state = 'idle_look';
           db.stateTimer = randRange(db.rand, 2.4, 5.2);
-        } else if (roll < 0.8) {
+        } else if (roll < 0.84) {
           db.state = 'resting';
           db.stateTimer = randRange(db.rand, 5.5, 10.5);
         } else {
@@ -1588,8 +1727,17 @@ export class RainforestWildlifeSystem {
       }
     } else if (db.state === 'grazing') {
       if (db.stateTimer <= 0) {
+        const leader = this.getActiveHerdLeader(db);
+        const leaderDist = leader
+          ? Math.hypot(leader.actor.posX - actor.posX, leader.actor.posZ - actor.posZ)
+          : 0;
         const roll = db.rand();
-        if (roll < 0.32) {
+        if (leader && leaderDist > 7.2) {
+          // Follower notices its family herd moved on and strolls over to rejoin!
+          db.state = 'roaming';
+          this.assignNewDeerDestination(db);
+          db.stateTimer = randRange(db.rand, 7.5, 13.5);
+        } else if (roll < 0.34) {
           db.state = 'idle_look';
           db.stateTimer = randRange(db.rand, 2.2, 4.4);
         } else {
@@ -1612,7 +1760,7 @@ export class RainforestWildlifeSystem {
           db.pursuer = null;
           this.pickDeerEscapeDestination(db, nearbyTiger);
         } else {
-          db.state = db.rand() < 0.45 ? 'grazing' : 'roaming';
+          db.state = db.rand() < 0.48 ? 'grazing' : 'roaming';
           if (db.state === 'roaming') this.assignNewDeerDestination(db);
           db.stateTimer = randRange(db.rand, 7.0, 13.0);
           db.hasStimulus = false;
@@ -1620,9 +1768,19 @@ export class RainforestWildlifeSystem {
       }
     } else if (db.state === 'idle_look' || db.state === 'resting') {
       if (db.stateTimer <= 0) {
-        db.state = db.rand() < 0.38 ? 'grazing' : 'roaming';
-        if (db.state === 'roaming') this.assignNewDeerDestination(db);
-        db.stateTimer = randRange(db.rand, 7.5, 14.0);
+        const leader = this.getActiveHerdLeader(db);
+        const leaderDist = leader
+          ? Math.hypot(leader.actor.posX - actor.posX, leader.actor.posZ - actor.posZ)
+          : 0;
+        if (leader && leaderDist > 7.4) {
+          db.state = 'roaming';
+          this.assignNewDeerDestination(db);
+          db.stateTimer = randRange(db.rand, 7.5, 13.5);
+        } else {
+          db.state = db.rand() < 0.42 ? 'grazing' : 'roaming';
+          if (db.state === 'roaming') this.assignNewDeerDestination(db);
+          db.stateTimer = randRange(db.rand, 7.5, 14.0);
+        }
       }
     }
 
@@ -1716,18 +1874,80 @@ export class RainforestWildlifeSystem {
     actor.runBlend = db.weights.run;
   }
 
+  private getActiveHerdLeader(db: DeerBrain): DeerBrain | null {
+    if (db.isLeader) return null;
+    for (let i = 0; i < this.deer.length; i++) {
+      const cand = this.deer[i];
+      if (
+        cand !== db &&
+        cand.herdId === db.herdId &&
+        cand.isLeader &&
+        cand.actor.active &&
+        cand.state !== 'captured' &&
+        cand.state !== 'collapsed' &&
+        cand.state !== 'respawning'
+      ) {
+        return cand;
+      }
+    }
+    return null;
+  }
+
+  private propagateHerdAlarm(alerted: DeerBrain, threat: TigerBrain): void {
+    for (let i = 0; i < this.deer.length; i++) {
+      const mate = this.deer[i];
+      if (
+        mate === alerted ||
+        !mate.actor.active ||
+        mate.state === 'fleeing' ||
+        mate.state === 'alert' ||
+        mate.state === 'captured' ||
+        mate.state === 'collapsed' ||
+        mate.state === 'respawning' ||
+        mate.alertCooldown > 0
+      ) {
+        continue;
+      }
+      const dist = Math.hypot(
+        mate.actor.posX - alerted.actor.posX,
+        mate.actor.posZ - alerted.actor.posZ,
+      );
+      if (dist < 8.5) {
+        mate.state = 'alert';
+        mate.stateTimer = randRange(mate.rand, 1.9, 3.8);
+        mate.stimulusX = threat.actor.posX;
+        mate.stimulusZ = threat.actor.posZ;
+        mate.hasStimulus = true;
+        mate.alertCooldown = randRange(mate.rand, 7.0, 12.0);
+      }
+    }
+  }
+
   private assignNewDeerDestination(db: DeerBrain): void {
-    const next = this.pickHabitatSpot(
-      db.rand,
-      db.actor.posX,
-      db.actor.posZ,
-      db.prevDestX,
-      db.prevDestZ,
-      8.5,
-      22.5,
-      db.actor.bodyRadius + 0.38,
-      'deer',
-    );
+    const leader = this.getActiveHerdLeader(db);
+    // Herd followers stay organically grouped near their family leader (2.2m - 5.4m offset)
+    const next =
+      leader && db.rand() < 0.84
+        ? this.pickSpotNearPoint(
+            db.rand,
+            leader.state === 'roaming' ? leader.destX : leader.actor.posX,
+            leader.state === 'roaming' ? leader.destZ : leader.actor.posZ,
+            2.2,
+            5.4,
+            db.actor.bodyRadius + 0.38,
+            'deer',
+          )
+        : this.pickHabitatSpot(
+            db.rand,
+            db.actor.posX,
+            db.actor.posZ,
+            db.prevDestX,
+            db.prevDestZ,
+            7.2,
+            22.0,
+            db.actor.bodyRadius + 0.38,
+            'deer',
+          );
     db.prevDestX = db.destX;
     db.prevDestZ = db.destZ;
     db.destX = next.x;
@@ -1796,6 +2016,24 @@ export class RainforestWildlifeSystem {
           const sideSign = cross >= 0 ? -1 : 1;
           sx += -sz * sideSign * 0.95;
           sz += sx * sideSign * 0.95;
+        }
+      }
+    }
+
+    // Soft social personal-space separation between deer so larger family herds flow gracefully without crowding
+    if (territorySide === 'deer') {
+      for (let d = 0; d < this.deer.length; d++) {
+        const other = this.deer[d].actor;
+        if (other === actor || !other.active || !other.group.visible) continue;
+        const dx = actor.posX - other.posX;
+        const dz = actor.posZ - other.posZ;
+        const sepDist = 1.85;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < sepDist * sepDist && distSq > 0.0004) {
+          const dist = Math.sqrt(distSq);
+          const push = (1 - dist / sepDist) * 1.35;
+          sx += (dx / dist) * push;
+          sz += (dz / dist) * push;
         }
       }
     }

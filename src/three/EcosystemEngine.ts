@@ -1398,11 +1398,13 @@ export class EcosystemEngine {
           ? Math.max(sp.baseCount, Math.ceil(sp.baseCount * 2.2))
           : Math.max(sp.baseCount, 2)
         : sp.role === 'konsumen1'
-          ? biomeId === 'laut'
-            ? 16
-            : biomeId === 'sawah'
-              ? 15
-              : 12
+          ? biomeId === 'hutan'
+            ? 18
+            : biomeId === 'laut'
+              ? 16
+              : biomeId === 'sawah'
+                ? 15
+                : 12
           : sp.role === 'konsumen2'
             ? 8
             : sp.role === 'konsumen3'
@@ -1471,7 +1473,12 @@ export class EcosystemEngine {
           group.add(createContactShadow(this.contactShadowTex, shadowRad));
         }
 
-        const scaleVar = 0.88 + (i % 4) * 0.08;
+        // Give rainforest deer herds realistic family diversity (mature herd leaders, adult does, and younger juveniles/fawns)
+        const deerHerdScales = [1.08, 0.94, 0.76, 1.05, 0.96, 0.74, 1.04, 0.92, 0.78, 0.98];
+        const scaleVar =
+          biomeId === 'hutan' && modelType === 'rusa'
+            ? deerHerdScales[i % deerHerdScales.length]
+            : 0.88 + (i % 4) * 0.08;
         const baseScale = customAnimal
           ? scaleVar
           : modelType === 'tikus'
