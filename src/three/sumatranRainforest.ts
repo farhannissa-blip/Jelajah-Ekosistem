@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SelectedEntity } from '../types/ecosystem';
-import { groundHeightAt } from './terrain';
+import { groundHeightAt, RAINFOREST_WATER_BASE_Y, rainforestWaterSurfaceY } from './terrain';
 
 /**
  * Photorealistic PBR Sumatran Rainforest Environment Builder & Animator.
@@ -1520,7 +1520,7 @@ export function buildSumatranRainforestLayer(options: {
   const waterGeo = new THREE.PlaneGeometry(52, 52, lowPower ? 14 : 24, lowPower ? 14 : 24);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x3b7669,
+    color: 0x3b7b6e,
     map: tex.waterColorMap,
     bumpMap: lowPower ? null : tex.waterBumpMap,
     bumpScale: 0.09,
@@ -1528,10 +1528,12 @@ export function buildSumatranRainforestLayer(options: {
     metalness: 0.18,
     envMapIntensity: 1.5,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.64,
+    depthWrite: false,
   });
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-  waterMesh.position.y = -0.22;
+  waterMesh.position.y = RAINFOREST_WATER_BASE_Y;
+  waterMesh.renderOrder = 2;
   waterMesh.receiveShadow = true;
   waterMesh.name = 'hutan_sungai';
 
@@ -1755,7 +1757,7 @@ export function updateSumatranRainforest(
     rig.waterNormalTex.offset.y = (rig.waterNormalTex.offset.y - dt * 0.05 + 1) % 1;
   }
   if (rig.waterMesh) {
-    rig.waterMesh.position.y = -0.22 + Math.sin(t * 1.15) * 0.014;
+    rig.waterMesh.position.y = rainforestWaterSurfaceY(t);
   }
 
   // 2. Align volumetric 3D sun rays strictly with live directional sunlight + gentle cloud shimmer

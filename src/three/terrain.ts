@@ -7,6 +7,12 @@ import { SceneId } from '../types/ecosystem';
  * - |val| < 2.6: Rainforest water channel / pond
  * - positive (>= +2.6): South/Near bank (Deer herd territory)
  */
+export const RAINFOREST_WATER_BASE_Y = -0.22;
+
+export function rainforestWaterSurfaceY(t: number): number {
+  return RAINFOREST_WATER_BASE_Y + Math.sin(t * 1.15) * 0.014;
+}
+
 export function rainforestRiverSignedSide(x: number, z: number): number {
   return z + x * 0.35 - Math.sin(x * 0.2) * 1.8;
 }
@@ -303,9 +309,17 @@ export function groundHeightAt(sceneId: SceneId, x: number, z: number): number {
     const gentleHills = Math.sin(x * 0.14) * Math.cos(z * 0.12) * 0.75 + Math.sin((x + z) * 0.08) * 0.45;
     const microRelief = Math.sin(x * 0.58 + z * 0.34) * Math.cos(z * 0.52 - x * 0.25) * 0.075;
     const riverDist = Math.abs(rainforestRiverSignedSide(x, z));
-    const riverCarve = riverDist < 2.6 ? -0.58 * Math.cos((riverDist / 2.6) * (Math.PI / 2)) : 0;
     const outerRise = Math.max(0, (r - 17) * 0.18);
-    return gentleHills + microRelief + riverCarve + outerRise;
+    if (riverDist < 2.6) {
+      // Smooth shallow riverbed basin (~0.30m - 0.42m water depth under waterY = -0.22)
+      // so wading tigers genuinely submerge their paws & lower shins into the shallow pond!
+      const channelProfile = Math.cos((riverDist / 2.6) * (Math.PI / 2));
+      const smoothBank = channelProfile * channelProfile * (3 - 2 * channelProfile);
+      const bankH = gentleHills + microRelief + outerRise;
+      const bedY = -0.62 + microRelief * 0.45 + Math.sin(x * 0.24 - z * 0.18) * 0.04;
+      return THREE.MathUtils.lerp(bankH, bedY, smoothBank * 0.92) - channelProfile * 0.12;
+    }
+    return gentleHills + microRelief + outerRise;
   }
 
   if (sceneId === 'laut') {

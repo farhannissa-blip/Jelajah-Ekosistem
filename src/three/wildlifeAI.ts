@@ -7,7 +7,8 @@ import {
   WildlifePoseHint,
 } from './models/animals';
 import { ClimbableTreeBranch, ClimbableTreeTarget } from './sumatranRainforest';
-import { groundHeightAt, rainforestRiverSignedSide } from './terrain';
+import { groundHeightAt, rainforestRiverSignedSide, rainforestWaterSurfaceY } from './terrain';
+import { RainforestWaterFx } from './rainforestWaterFx';
 
 export interface WildlifeObstacle {
   x: number;
@@ -112,6 +113,14 @@ interface TigerBrain {
   prevPosZ: number;
   actualSpeed: number;
   chaseTarget: DeerBrain | null;
+  shadowMesh: THREE.Mesh | null;
+  shadowBaseScale: number;
+  wadeDepth: number;
+  wadeFactor: number;
+  pawWaterActive: [boolean, boolean, boolean, boolean];
+  pawRippleTimer: [number, number, number, number];
+  prevPawSine: [number, number, number, number];
+  bodyWakeTimer: number;
 }
 
 interface DeerBrain {
@@ -141,6 +150,10 @@ interface DeerBrain {
   pursuer: TigerBrain | null;
   herdId: number;
   isLeader: boolean;
+  shadowMesh: THREE.Mesh | null;
+  shadowBaseScale: number;
+  wadeFactor: number;
+  waterRippleTimer: number;
 }
 
 const PYTHON_TRAIL_CAP = 140;
@@ -321,16 +334,18 @@ function evaluateBranchWrapPoint(
  *    resting coils, and seamless ground -> helical tree trunk climbing -> trunk/branch wrapping -> descent.
  */
 export class RainforestWildlifeSystem {
+  public readonly fxGroup = new THREE.Group();
   private obstacles: WildlifeObstacle[];
   private trees: ClimbableTreeTarget[];
   private tigers: TigerBrain[] = [];
   private deer: DeerBrain[] = [];
   private pythons: PythonBrain[] = [];
+  private waterFx: RainforestWaterFx;
   private chase: ChaseCoordinator = {
     active: false,
     phase: 'stalk',
     timer: 0,
-    cooldown: 10.0, // Natural calm territorial period across the river before the first hunt begins
+    cooldown: 5.5, // Brief calm period before the first tiger wades across the shallow forest pond
     endingStyle: 0,
     tiger: null,
     deer: null,
@@ -339,9 +354,11 @@ export class RainforestWildlifeSystem {
   };
   private coordRand = makeSeededRand(7419);
 
-  constructor(obstacles: WildlifeObstacle[], trees: ClimbableTreeTarget[]) {
+  constructor(obstacles: WildlifeObstacle[], trees: ClimbableTreeTarget[], lowPower = false) {
     this.obstacles = obstacles;
     this.trees = trees;
+    this.waterFx = new RainforestWaterFx(lowPower);
+    this.fxGroup.add(this.waterFx.group);
   }
 
   public registerActor(actor: RainforestActorRef, indexInSpecies: number): void {
@@ -386,6 +403,15 @@ export class RainforestWildlifeSystem {
       const runCruiseSpeed = randRange(rand, 3.85, 4.35) * actor.baseScale;
       const initialSpeed = initialState === 'roaming' ? walkCruiseSpeed : 0;
 
+      let tigerShadowMesh: THREE.Mesh | null = null;
+      for (let c = 0; c < actor.group.children.length; c++) {
+        const child = actor.group.children[c];
+        if ((child as THREE.Mesh).isMesh && child !== actor.parts?.body) {
+          tigerShadowMesh = child as THREE.Mesh;
+          break;
+        }
+      }
+
       const brain: TigerBrain = {
         kind: 'harimau',
         actor,
@@ -425,6 +451,14 @@ export class RainforestWildlifeSystem {
         prevPosZ: startSpot.z,
         actualSpeed: initialSpeed,
         chaseTarget: null,
+        shadowMesh: tigerShadowMesh,
+        shadowBaseScale: tigerShadowMesh ? tigerShadowMesh.scale.x : 0.95,
+        wadeDepth: 0,
+        wadeFactor: 0,
+        pawWaterActive: [false, false, false, false],
+        pawRippleTimer: [0, 0, 0, 0],
+        prevPawSine: [0, 0, 0, 0],
+        bodyWakeTimer: 0,
       };
       // Match initial clip weights & timeScales immediately from frame 0 so standing tigers never slide
       if (actor.mixer && actor.actions) {
@@ -540,6 +574,15 @@ export class RainforestWildlifeSystem {
       ];
       const initialState = statePool[indexInSpecies % statePool.length];
 
+      let deerShadowMesh: THREE.Mesh | null = null;
+      for (let c = 0; c < actor.group.children.length; c++) {
+        const child = actor.group.children[c];
+        if ((child as THREE.Mesh).isMesh && child !== actor.parts?.body) {
+          deerShadowMesh = child as THREE.Mesh;
+          break;
+        }
+      }
+
       const brain: DeerBrain = {
         kind: 'rusa',
         actor,
@@ -584,6 +627,10 @@ export class RainforestWildlifeSystem {
         pursuer: null,
         herdId,
         isLeader,
+        shadowMesh: deerShadowMesh,
+        shadowBaseScale: deerShadowMesh ? deerShadowMesh.scale.x : 0.72,
+        wadeFactor: 0,
+        waterRippleTimer: 0,
       };
       this.deer.push(brain);
       return;
@@ -1026,6 +1073,9 @@ export class RainforestWildlifeSystem {
     for (let i = 0; i < this.pythons.length; i++) {
       this.updatePython(this.pythons[i], t, dt);
     }
+
+    // 7. Advance shallow-water ripples, leg-collar wake, and splash droplets
+    this.waterFx.update(dt, rainforestWaterSurfaceY(t));
   }
 
   /**
@@ -1440,6 +1490,13 @@ export class RainforestWildlifeSystem {
       }
     }
 
+    // Track shallow-water depth & apply realistic hydrodynamic water drag while wading
+    const waterY = rainforestWaterSurfaceY(t);
+    const tigerGroundY = groundHeightAt('hutan', actor.posX, actor.posZ);
+    const rawWadeDepth = Math.max(0, waterY - tigerGroundY);
+    tb.wadeDepth = THREE.MathUtils.damp(tb.wadeDepth, rawWadeDepth, 6.5, dt);
+    tb.wadeFactor = THREE.MathUtils.clamp(tb.wadeDepth / 0.22, 0, 1);
+
     // Target locomotion speed
     let targetSpeed = 0;
     if (tb.state === 'roaming') {
@@ -1455,6 +1512,12 @@ export class RainforestWildlifeSystem {
       // Sustain an athletic burst slightly faster than fleeing deer so capture completes naturally
       const catchSpeed = prey ? prey.runCruiseSpeed * 1.34 : tb.runCruiseSpeed * 1.18;
       targetSpeed = Math.max(tb.runCruiseSpeed * 1.18, catchSpeed) * surgeSpeedBoost;
+    }
+
+    // Fluid water drag slows footsteps slightly when wading through shallow forest stream/pond
+    if (tb.wadeFactor > 0.02) {
+      const waterDrag = 1 - tb.wadeFactor * (tb.state === 'chasing' ? 0.12 : 0.24);
+      targetSpeed *= waterDrag;
     }
 
     const accelLambda =
@@ -1550,7 +1613,8 @@ export class RainforestWildlifeSystem {
     const desiredDrop = tb.weights.rest * -0.14 * actor.currentScale;
     tb.restDropY = THREE.MathUtils.damp(tb.restDropY, desiredDrop, 3.0, dt);
 
-    tb.gaitPhase += dt * (tb.currentSpeed * 3.6 + 0.6);
+    // Slightly slower, deeper stride rhythm while legs push through shallow water
+    tb.gaitPhase += dt * (tb.currentSpeed * (3.6 - tb.wadeFactor * 0.48) + 0.6);
     actor.isRunning = tb.weights.run > 0.4;
     actor.runBlend = tb.weights.run;
   }
@@ -2321,8 +2385,60 @@ export class RainforestWildlifeSystem {
     }
 
     const groundY = groundHeightAt('hutan', actor.posX, actor.posZ);
+    const waterY = rainforestWaterSurfaceY(t);
     const dropY = brain.kind === 'harimau' && !actor.parts?.tigerRig ? brain.restDropY : 0;
-    actor.group.position.set(actor.posX, groundY + dropY, actor.posZ);
+
+    // Fluid wading buoyancy rhythm & contact-shadow suppression in shallow water
+    let wadeBobY = 0;
+    let wadeHeadLiftPitch = 0;
+    if (brain.kind === 'harimau') {
+      const moveFactor = Math.min(1, brain.actualSpeed * 1.35);
+      wadeBobY = Math.sin(brain.gaitPhase * 2.0) * 0.024 * brain.wadeFactor * moveFactor;
+      wadeHeadLiftPitch = 0.048 * brain.wadeFactor;
+      if (brain.shadowMesh) {
+        const s = brain.shadowBaseScale * (1 - brain.wadeFactor * 0.92);
+        brain.shadowMesh.scale.set(s, s, 1);
+        brain.shadowMesh.visible = brain.wadeFactor < 0.78;
+      }
+      this.emitTigerWaterInteractions(brain, dt, waterY);
+    } else {
+      const rawDeerDepth = Math.max(0, waterY - groundY);
+      const targetDeerWade = THREE.MathUtils.clamp(rawDeerDepth / 0.2, 0, 1);
+      brain.wadeFactor = THREE.MathUtils.damp(brain.wadeFactor, targetDeerWade, 6.5, dt);
+      if (brain.shadowMesh) {
+        const s = brain.shadowBaseScale * (1 - brain.wadeFactor * 0.92);
+        brain.shadowMesh.scale.set(s, s, 1);
+        brain.shadowMesh.visible = brain.wadeFactor < 0.78;
+      }
+      if (brain.wadeFactor > 0.08) {
+        brain.waterRippleTimer -= dt;
+        if (brain.waterRippleTimer <= 0 && brain.currentSpeed > 0.14) {
+          const spdN = THREE.MathUtils.clamp(brain.currentSpeed / 2.6, 0.15, 1.0);
+          this.waterFx.spawnRipple(
+            actor.posX,
+            waterY,
+            actor.posZ,
+            0.12 * actor.currentScale,
+            (0.75 + spdN * 0.5) * actor.currentScale,
+            1.15,
+            0.55 + spdN * 0.16,
+          );
+          if (spdN > 0.45) {
+            this.waterFx.spawnSplash(
+              actor.posX,
+              waterY,
+              actor.posZ,
+              0.25 + spdN * 0.35,
+              Math.cos(actor.headingY),
+              -Math.sin(actor.headingY),
+            );
+          }
+          brain.waterRippleTimer = 0.28 - spdN * 0.12;
+        }
+      }
+    }
+
+    actor.group.position.set(actor.posX, groundY + dropY + wadeBobY, actor.posZ);
     actor.group.rotation.y = actor.headingY;
 
     // Terrain slope pitch following forest hills cleanly (keep collapsed deer settled flush on mossy floor)
@@ -2335,7 +2451,11 @@ export class RainforestWildlifeSystem {
       const fwdZ = -Math.sin(actor.headingY);
       const hAhead = groundHeightAt('hutan', actor.posX + fwdX * 0.72, actor.posZ + fwdZ * 0.72);
       const hBehind = groundHeightAt('hutan', actor.posX - fwdX * 0.72, actor.posZ - fwdZ * 0.72);
-      const targetPitch = THREE.MathUtils.clamp(Math.atan2(hAhead - hBehind, 1.44), -0.22, 0.22);
+      const targetPitch = THREE.MathUtils.clamp(
+        Math.atan2(hAhead - hBehind, 1.44) + wadeHeadLiftPitch,
+        -0.22,
+        0.22,
+      );
       actor.currentPitch = THREE.MathUtils.damp(actor.currentPitch, targetPitch, 5.5, dt);
       actor.group.rotation.z = actor.currentPitch;
       actor.group.rotation.x = actor.currentBank;
@@ -2361,6 +2481,139 @@ export class RainforestWildlifeSystem {
         gaitPhase: brain.gaitPhase,
       };
       animateAnimalParts(actor.parts, t + brain.wanderPhase, 1.0, hint);
+    }
+  }
+
+  private readonly _pawPhases: [number, number, number, number] = [0, 0, 0, 0];
+  private static readonly TIGER_PAW_FWD: readonly [number, number, number, number] = [0.62, 0.62, -0.56, -0.56];
+  private static readonly TIGER_PAW_LAT: readonly [number, number, number, number] = [-0.22, 0.22, -0.22, 0.22];
+
+  /**
+   * Emits paw-synchronized concentric water ripples, leg-collar meniscus waves,
+   * trailing body wake rings, and ballistic upward splash droplets whenever
+   * a Sumatran Tiger steps into or wades across the shallow rainforest pond.
+   */
+  private emitTigerWaterInteractions(tb: TigerBrain, dt: number, waterY: number): void {
+    const actor = tb.actor;
+    const sc = Math.max(0.45, actor.currentScale);
+    const fwdX = Math.cos(actor.headingY);
+    const fwdZ = -Math.sin(actor.headingY);
+    const rightX = Math.sin(actor.headingY);
+    const rightZ = Math.cos(actor.headingY);
+
+    const speed = tb.actualSpeed;
+    const speedNorm = THREE.MathUtils.clamp(speed / (tb.runCruiseSpeed * 0.95), 0, 1);
+    const isRunning = tb.weights.run > 0.45;
+    const strideSwing = (isRunning ? 0.34 : 0.22) * Math.min(1, speed * 1.15);
+
+    const phases = this._pawPhases;
+    phases[0] = tb.gaitPhase;
+    phases[1] = tb.gaitPhase + (isRunning ? 0.55 : Math.PI);
+    phases[2] = tb.gaitPhase + (isRunning ? Math.PI : Math.PI * 1.5);
+    phases[3] = tb.gaitPhase + (isRunning ? Math.PI + 0.55 : Math.PI * 0.5);
+
+    const fwds = RainforestWildlifeSystem.TIGER_PAW_FWD;
+    const lats = RainforestWildlifeSystem.TIGER_PAW_LAT;
+
+    let anyPawInWater = false;
+
+    for (let p = 0; p < 4; p++) {
+      const currSine = Math.sin(phases[p]);
+      const localF = (fwds[p] + currSine * strideSwing) * sc;
+      const localL = lats[p] * sc;
+      const pawX = actor.posX + fwdX * localF + rightX * localL;
+      const pawZ = actor.posZ + fwdZ * localF + rightZ * localL;
+      const pawDepth = waterY - groundHeightAt('hutan', pawX, pawZ);
+      const inWater = pawDepth > 0.015;
+      const wasInWater = tb.pawWaterActive[p];
+
+      if (inWater) {
+        anyPawInWater = true;
+        tb.pawRippleTimer[p] -= dt;
+
+        // 1. Fresh water entry OR downward foot-plunge stroke into shallow pond
+        const footPlunge = speed > 0.14 && tb.prevPawSine[p] >= 0 && currSine < 0;
+        if (!wasInWater || footPlunge) {
+          const impactStrength = THREE.MathUtils.clamp(0.32 + speedNorm * 0.68, 0.28, 1.0);
+          this.waterFx.spawnRipple(
+            pawX,
+            waterY,
+            pawZ,
+            0.15 * sc,
+            (1.08 + speedNorm * 0.72) * sc,
+            1.28 + speedNorm * 0.34,
+            0.72 + speedNorm * 0.20,
+            fwdX * 0.12 + 0.14,
+            fwdZ * 0.12 - 0.04,
+          );
+          // Secondary tighter inner foam ring slightly offset for layered wave realism
+          if (speed > 0.35 || !wasInWater) {
+            this.waterFx.spawnSplash(pawX, waterY, pawZ, impactStrength, fwdX, fwdZ);
+          }
+          tb.pawRippleTimer[p] = isRunning ? 0.18 : 0.26;
+        } else if (tb.pawRippleTimer[p] <= 0) {
+          if (speed > 0.12) {
+            // 2. Continuous leg-meniscus & drag ripple ring around submerged moving leg
+            this.waterFx.spawnRipple(
+              pawX,
+              waterY,
+              pawZ,
+              0.12 * sc,
+              (0.76 + speedNorm * 0.44) * sc,
+              1.05,
+              0.56 + speedNorm * 0.16,
+              fwdX * 0.08 + 0.12,
+              fwdZ * 0.08 - 0.04,
+            );
+            if (speedNorm > 0.38 && tb.rand() < 0.45) {
+              this.waterFx.spawnSplash(pawX, waterY, pawZ, 0.22 + speedNorm * 0.42, fwdX, fwdZ);
+            }
+            tb.pawRippleTimer[p] = THREE.MathUtils.lerp(0.34, 0.16, speedNorm);
+          } else {
+            // 3. Delicate slow standing ripples when tiger pauses briefly in shallow water
+            this.waterFx.spawnRipple(
+              pawX,
+              waterY,
+              pawZ,
+              0.11 * sc,
+              0.58 * sc,
+              1.35,
+              0.38,
+              0.12,
+              -0.04,
+            );
+            tb.pawRippleTimer[p] = 0.85 + tb.rand() * 0.45;
+          }
+        }
+      } else {
+        tb.pawRippleTimer[p] = 0;
+      }
+
+      tb.pawWaterActive[p] = inWater;
+      tb.prevPawSine[p] = currSine;
+    }
+
+    // 4. Broad trailing V-wake / chest displacement wave behind wading tiger
+    if (anyPawInWater && tb.wadeFactor > 0.22 && speed > 0.22) {
+      tb.bodyWakeTimer -= dt;
+      if (tb.bodyWakeTimer <= 0) {
+        const wakeX = actor.posX + fwdX * 0.14 * sc;
+        const wakeZ = actor.posZ + fwdZ * 0.14 * sc;
+        this.waterFx.spawnRipple(
+          wakeX,
+          waterY,
+          wakeZ,
+          0.26 * sc,
+          (1.52 + speedNorm * 0.68) * sc,
+          1.62,
+          0.48 + speedNorm * 0.14,
+          -fwdX * 0.14 + 0.14,
+          -fwdZ * 0.14 - 0.04,
+        );
+        tb.bodyWakeTimer = THREE.MathUtils.lerp(0.38, 0.20, speedNorm);
+      }
+    } else {
+      tb.bodyWakeTimer = 0.08;
     }
   }
 

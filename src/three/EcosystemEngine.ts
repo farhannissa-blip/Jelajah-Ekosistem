@@ -1797,7 +1797,9 @@ export class EcosystemEngine {
       this.rainforestWildlife = new RainforestWildlifeSystem(
         this.staticObstacles,
         this.climbableTrees,
+        this.lowPowerMode,
       );
+      this.activeWorldGroup.add(this.rainforestWildlife.fxGroup);
       const speciesIdx: Record<string, number> = {};
       for (let i = 0; i < this.actors.length; i++) {
         const actor = this.actors[i];
